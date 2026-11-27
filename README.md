@@ -1,5 +1,9 @@
 # AI Coding Assistant Exposure — Nuclei Templates
 
+[![test](https://github.com/Grey-Magic/AI-Coding-Assistant-Exposure/actions/workflows/test.yml/badge.svg)](https://github.com/Grey-Magic/AI-Coding-Assistant-Exposure/actions/workflows/test.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Templates](https://img.shields.io/badge/templates-61-blue.svg)](#supported-tools)
+
 Detect exposed **AI coding assistant configuration, memory, credentials, and session data** before an attacker does.
 
 Nuclei templates for finding publicly reachable **CLAUDE.md**, **.claude/**, **.cursor/**, **.codex/**, **.gemini/**, **.cline/**, **.windsurf/**, **opencode.json**, **AGENTS.md**, **GEMINI.md**, **.github/copilot-instructions.md**, **MCP configs**, **SQLite state DBs**, **auth.json**, and **chat transcripts** on web servers, misconfigured reverse proxies, static-site leaks, and build artifacts.
