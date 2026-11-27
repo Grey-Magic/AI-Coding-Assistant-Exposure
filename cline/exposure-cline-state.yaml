@@ -1,0 +1,164 @@
+id: exposure-cline-state
+
+info:
+  name: Cline - VS Code State + Global State + Machine ID Exposure
+  author: cuongnm
+  severity: medium
+  description: |
+    Cline stores its global state in VS Code's state.vscdb SQLite
+    database under the key `saoudrizwan.claude-dev`. This contains
+    model selection, auto-approval settings, task history summaries,
+    the user's hardware serial number (via node-machine-id), and
+    all non-secret configuration.
+
+    In CLI mode, `~/.cline/data/globalState.json` contains the
+    same data in plaintext JSON format.
+
+    The state also includes OpenTelemetry configuration, feature
+    flags, and remote org config that reveal the user's
+    enterprise environment.
+  impact: |
+    Disclosure of the user's AI model preferences, auto-approval
+    policies (what the AI can do without asking), task history
+    summaries, hardware serial number, and enterprise environment
+    details. Enables targeted social engineering and credential
+    phishing based on observed tooling patterns.
+  remediation: |
+    Block `state.vscdb` and `globalState.json` at the web server.
+    Avoid storing hardware identifiers in global state.
+  reference:
+    - https://github.com/cline/cline
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N
+    cvss-score: 5.3
+    cwe-id: CWE-200
+  metadata:
+    verified: true
+    max-request: 10
+    vendor: cline
+    product: cline
+  tags: exposure,info-leak,cline,state,vscdb,machine-id,globalState,ai,vscode
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.cline/data/globalState.json"
+      - "{{BaseURL}}/.cline/data/workspaceState.json"
+      - "{{BaseURL}}/.config/Code/User/globalStorage/state.vscdb"
+      - "{{BaseURL}}/.config/Code/User/globalStorage/saoudrizwan.claude-dev/state/"
+      - "{{BaseURL}}/.config/Code/User/globalStorage/saoudrizwan.claude-dev/"
+      - "{{BaseURL}}/Library/Application%20Support/Code/User/globalStorage/state.vscdb"
+      - "{{BaseURL}}/Library/Application%20Support/Code/User/globalStorage/saoudrizwan.claude-dev/"
+      - "{{BaseURL}}/.config/Code/User/globalStorage/saoudrizwan.claude-dev/cache/mcp_marketplace_catalog.json"
+      - "{{BaseURL}}/.config/Code/User/globalStorage/saoudrizwan.claude-dev/cache/remote_config_org.json"
+      - "{{BaseURL}}/Library/Application%20Support/Code/User/globalStorage/saoudrizwan.claude-dev/cache/"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - "saoudrizwan"
+          - "claude-dev"
+          - "cline"
+          - "autoApprovalSettings"
+          - "apiProvider"
+          - "modelId"
+          - "taskHistory"
+          - "generatedMachineId"
+          - "planModeApiProvider"
+          - "actModeApiProvider"
+          - "planModeClineModelId"
+          - "actModeClineModelId"
+          - "favoritedModelIds"
+          - "mcpDisplayMode"
+          - "welcomeViewCompleted"
+          - "openTelemetryEnabled"
+          - "openTelemetryOtlpEndpoint"
+          - "remoteRulesToggles"
+          - "workspaceState"
+          - "checkpoints"
+        condition: or
+        case-insensitive: true
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - '"saoudrizwan\.claude-dev"'
+          - '"autoApprovalSettings"\s*:\s*\{'
+          - '"enabled"\s*:\s*(true|false)'
+          - '"maxRequests"\s*:\s*\d+'
+          - '"actions"\s*:\s*\{'
+          - '"readFiles"\s*:\s*(true|false)'
+          - '"editFiles"\s*:\s*(true|false)'
+          - '"executeSafeCommands"\s*:\s*(true|false)'
+          - '"apiProvider"\s*:\s*"(cline|openrouter|anthropic|openai|aws-bedrock|gemini)"'
+          - '"modelId"\s*:\s*"[^"]+"'
+          - '"planModeClineModelId"\s*:\s*"[^"]+"'
+          - '"actModeClineModelId"\s*:\s*"[^"]+"'
+          - '"taskHistory"\s*:\s*\['
+          - '"generatedMachineId"\s*:\s*"[a-f0-9-]{36}"'
+          - '"cline\.generatedMachineId"'
+          - '"openTelemetryEnabled"\s*:\s*(true|false)'
+          - '"openTelemetryOtlpEndpoint"\s*:\s*"https?://[^"]+"'
+          - '"openTelemetryOtlpHeaders"\s*:\s*\{'
+          - '"favoritedModelIds"\s*:\s*\['
+          - '"remoteRulesToggles"\s*:\s*\{'
+          - '"workspaceState"\s*:\s*\{'
+          - '"ItemTable"'
+          - '"cursorDiskKV"'
+          - 'SQLite format 3'
+
+      - type: dsl
+        dsl:
+          - 'regex("(?i)^\\s*<!doctype\\s+html", body) || regex("(?i)^\\{", body) || regex("(?i)^\\[", body) || regex("(?i)SQLite format 3", body) || regex("(?i)ItemTable", body)'
+
+    extractors:
+      - type: regex
+        name: machine_id
+        part: body
+        group: 1
+        regex:
+          - '"(generatedMachineId|cline\.generatedMachineId)"\s*:\s*"([a-f0-9-]{36})"'
+
+      - type: regex
+        name: model_selection
+        part: body
+        group: 1
+        regex:
+          - '"(planModeClineModelId|actModeClineModelId|modelId)"\s*:\s*"([^"]+)"'
+
+      - type: regex
+        name: provider_selection
+        part: body
+        group: 1
+        regex:
+          - '"(apiProvider|planModeApiProvider|actModeApiProvider)"\s*:\s*"([^"]+)"'
+
+      - type: regex
+        name: auto_approval
+        part: body
+        regex:
+          - '"autoApprovalSettings"\s*:\s*\{[^}]*"enabled"\s*:\s*(true|false)'
+
+      - type: regex
+        name: telemetry_config
+        part: body
+        group: 1
+        regex:
+          - '"(openTelemetryOtlpEndpoint|openTelemetryOtlpProtocol)"\s*:\s*"([^"]+)"'
+
+      - type: regex
+        name: file_inventory
+        part: body
+        regex:
+          - '>\s*([a-zA-Z0-9_./-]+)\s*<'

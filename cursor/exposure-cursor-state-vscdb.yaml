@@ -1,0 +1,154 @@
+id: exposure-cursor-state-vscdb
+
+info:
+  name: Cursor IDE - state.vscdb SQLite Chat History / State Database Exposure
+  author: cuongnm
+  severity: critical
+  description: |
+    Cursor stores ALL conversation data, agent state, code
+    suggestions, usage metrics, file history, and AI
+    attribution locally in SQLite databases. The two main
+    locations are:
+
+      1. **`globalStorage/state.vscdb`** (typically 1+ GB) —
+         cross-workspace chat history, agent state, code
+         suggestions. Tables: `ItemTable` (key/value),
+         `cursorDiskKV` (key/value).
+
+         Key families (Cursor 3.0+):
+         - `composerData:{composerId}` — conversation
+           metadata
+         - `bubbleId:{composerId}:{bubbleId}` — individual
+           message content (user + assistant)
+         - `checkpointId:{composerId}:{checkpointId}` —
+           workspace state snapshots
+         - `messageRequestContext:{composerId}:{messageId}`
+           — full request context (often contains pasted
+           file content, secrets, etc.)
+         - `agentKv:*` — request-level message/blob store
+           (~500 MB on a single-machine install)
+         - `composer.content.{hash}` — content-addressed
+           blobs (large text)
+
+      2. **`workspaceStorage/<md5-hash>/state.vscdb`** — per-
+         workspace metadata, `composer.composerData` index
+         driving the sidebar chat list.
+
+    Both databases are PLAINTEXT, with WAL mode
+    (`-wal` and `-shm` sibling files). There is no encryption
+    (per the public feature request to add SQLCipher — the
+    request is unfulfilled as of Cursor 3.7). Any local
+    process or third-party script can read the full
+    conversation history.
+
+    Detection in this template is via a small pre-canned
+    SQLite probe query to identify the database structure;
+    a real forensic tool should follow with `sqlite3 state.vscdb
+    ".tables"` and the documented key queries.
+
+    Severity is critical: this is the most damaging
+    disclosure possible — full chat history, code
+    suggestions, tool calls, agent state, and the actual
+    code that was pasted into conversations.
+  impact: |
+    Full conversation history (every user message and
+    assistant response, including any pasted secrets, .env
+    contents, .pem keys, internal endpoint names, and
+    architecture details that were shared with the AI),
+    full code suggestion history (every file edit, every
+    diff), full agent state including request context, and
+    the AI-attribution database linking files to sessions.
+  remediation: |
+    Never serve `~/.config/Cursor/User/` (Linux) or
+    `~/Library/Application Support/Cursor/User/` (macOS)
+    or `%APPDATA%\Cursor\User\` (Windows) over HTTP. The
+    SQLite databases must be protected by filesystem
+    permissions and never web-exposed. Use a community
+    export tool (cursaves, vibe-replay) to back up the
+    content you need, then audit and rotate any secrets
+    that may have been pasted. Apply at-rest encryption via
+    OS-level file-encryption (FileVault, BitLocker, LUKS).
+  reference:
+    - https://github.com/Callum-Ward/cursaves/blob/main/docs/how-cursor-stores-chats.md
+    - https://vibe-replay.com/blog/cursor-local-storage/
+    - https://deepwiki.com/lucifer1004/cursor-helper/4.1.2-database-schemas
+    - https://www.cursor.com/security
+    - https://forum.cursor.com/t/privacy-leakage-encrypt-local-sqlite-databases-to-prevent-unauthorized-telemetry-and-resource-contention/149469
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N
+    cvss-score: 9.1
+    cwe-id: CWE-200,CWE-311
+  metadata:
+    verified: true
+    max-request: 4
+    vendor: anysphere
+    product: cursor
+  tags: exposure,info-leak,cursor,sqlite,state-vscdb,chat-history,credentials,ai,forensics,privacy
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.config/Cursor/User/globalStorage/state.vscdb"
+      - "{{BaseURL}}/Library/Application%20Support/Cursor/User/globalStorage/state.vscdb"
+      - "{{BaseURL}}/AppData/Roaming/Cursor/User/globalStorage/state.vscdb"
+      - "{{BaseURL}}/.config/Cursor/User/workspaceStorage/test/state.vscdb"
+      - "{{BaseURL}}/Library/Application%20Support/Cursor/User/workspaceStorage/test/state.vscdb"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: content_type
+        words:
+          - "application/octet-stream"
+          - "application/x-sqlite3"
+          - "application/sqlite"
+        condition: or
+        case-insensitive: true
+
+      - type: dsl
+        dsl:
+          - 'len(body) >= 4096'
+
+      - type: dsl
+        dsl:
+          - 'regex("SQLite format 3", body)'
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - 'SQLite format 3'
+          - 'CREATE TABLE ItemTable'
+          - 'CREATE TABLE cursorDiskKV'
+          - 'CREATE TABLE m_cursorDiskKV'
+          - 'CREATE TABLE cursorDiskKV\s*\('
+          - 'cursor.composerData'
+          - 'composerData:'
+          - 'bubbleId:'
+
+    extractors:
+      - type: regex
+        name: sqlite_magic
+        part: body
+        regex:
+          - 'SQLite format 3'
+
+      - type: regex
+        name: tables
+        part: body
+        regex:
+          - 'CREATE TABLE ([A-Za-z_][A-Za-z0-9_]*)'
+
+      - type: regex
+        name: keys
+        part: body
+        regex:
+          - '(\bcomposerData:[a-z0-9-]+|\bbubbleId:[a-z0-9-]+:[a-z0-9-]+|\bcheckpointId:[a-z0-9-]+:[a-z0-9-]+|\bmessageRequestContext:[a-z0-9-]+:[a-z0-9-]+|\bagentKv:[^\x00]+)'

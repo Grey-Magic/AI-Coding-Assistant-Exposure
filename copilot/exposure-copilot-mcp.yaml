@@ -1,0 +1,126 @@
+id: exposure-copilot-mcp
+
+info:
+  name: GitHub Copilot - MCP Config + OAuth + Secrets Exposure
+  author: cuongnm
+  severity: critical
+  description: |
+    GitHub Copilot stores MCP server configurations in
+    `~/.copilot/mcp-config.json`, OAuth tokens in
+    `~/.copilot/mcp-oauth-config/`, and secret values in
+    `~/.copilot/mcp-secrets/`.
+
+    These are plaintext files that contain full MCP server
+    credentials including API keys, database passwords, and
+    OAuth tokens for connected services.
+  impact: |
+    Disclosure of all MCP server credentials. Attacker can
+    connect to exposed MCP servers and exfiltrate data.
+  remediation: |
+    Block MCP-related directories at the web server. Use
+    OS keychain for MCP token storage.
+  reference:
+    - https://docs.github.com/en/copilot
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:N
+    cvss-score: 9.8
+    cwe-id: CWE-256
+  metadata:
+    verified: true
+    max-request: 10
+    vendor: github
+    product: copilot
+  tags: exposure,info-leak,copilot,github,mcp,api-key,tokens,secrets,ai
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.copilot/mcp-config.json"
+      - "{{BaseURL}}/.copilot/mcp-oauth-config/"
+      - "{{BaseURL}}/.copilot/mcp-oauth-config/tokens.json"
+      - "{{BaseURL}}/.copilot/mcp-secrets/"
+      - "{{BaseURL}}/.copilot/mcp-secrets/index.json"
+      - "{{BaseURL}}/.copilot/settings.json"
+      - "{{BaseURL}}/.copilot/permissions-config.json"
+      - "{{BaseURL}}/.copilot/lsp-config.json"
+      - "{{BaseURL}}/.copilot/"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - "copilot"
+          - "mcp"
+          - "mcpServers"
+          - "command"
+          - "args"
+          - "env"
+          - "oauth"
+          - "token"
+          - "secret"
+          - "github"
+          - "settings"
+          - "permissions"
+          - "lsp"
+        condition: or
+        case-insensitive: true
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - '"mcpServers"\s*:\s*\{'
+          - '"command"\s*:\s*"(npx|node|python|bash|uvx)"'
+          - '"env"\s*:\s*\{'
+          - '"GITHUB_TOKEN"\s*:\s*"gh[po]_[A-Za-z0-9]{20,}"'
+          - '"DATABASE_URL"\s*:\s*"postgres(ql)?://[^"]+"'
+          - '"API_KEY"\s*:\s*"[A-Za-z0-9_-]{20,}"'
+          - '"SECRET"\s*:\s*"[A-Za-z0-9_-]{20,}"'
+          - '"TOKEN"\s*:\s*"[A-Za-z0-9_-]{20,}"'
+          - '"PASSWORD"\s*:\s*"[^"]{8,}"'
+          - '"accessToken"\s*:\s*"[^"]{20,}"'
+          - '"refreshToken"\s*:\s*"[^"]{20,}"'
+          - 'gh[po]_[A-Za-z0-9]{20,}'
+          - 'sk-[A-Za-z0-9_-]{20,}'
+          - 'AKIA[0-9A-Z]{16}'
+
+      - type: dsl
+        dsl:
+          - 'regex("(?i)^\\s*<!doctype\\s+html", body) || regex("(?i)^\\{", body) || regex("(?i)^\\[", body)'
+
+    extractors:
+      - type: regex
+        name: mcp_server_names
+        part: body
+        group: 1
+        regex:
+          - '"([a-zA-Z0-9_-]+)"\s*:\s*\{\s*"command"'
+
+      - type: regex
+        name: embedded_tokens
+        part: body
+        group: 1
+        regex:
+          - '"([A-Z_]+)"\s*:\s*"(gh[po]_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|[^"]{20,})"'
+
+      - type: regex
+        name: mcp_commands
+        part: body
+        group: 1
+        regex:
+          - '"command"\s*:\s*"([^"]+)"'
+
+      - type: regex
+        name: file_inventory
+        part: body
+        regex:
+          - '>\s*([a-zA-Z0-9_./-]+)\s*<'

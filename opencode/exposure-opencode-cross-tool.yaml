@@ -1,0 +1,216 @@
+id: exposure-opencode-cross-tool
+
+info:
+  name: OpenCode - Cross-Tool Skill/Rule Discovery (Claude, Codex, AGENTS.md)
+  author: cuongnm
+  severity: high
+  description: |
+    OpenCode auto-discovers rule and skill files from other AI
+    coding tools' directories, applying the cross-tool standard
+    (Agent Skills, AGENTS.md). When OpenCode runs in a project
+    or reads a user's home directory, it pulls in:
+
+      1. **`AGENTS.md`** at the project root and per-
+         subdirectory (OpenCode walks up to the git worktree)
+
+      2. **`~/.claude/CLAUDE.md`** — Claude Code's user-scope
+         project memory (unless `OPENCODE_DISABLE_CLAUDE_CODE_PROMPT=1`)
+
+      3. **`.claude/skills/<n>/SKILL.md`** — Claude Code
+         project-scope skills (unless
+         `OPENCODE_DISABLE_CLAUDE_CODE_SKILLS=1`)
+
+      4. **`~/.claude/skills/<n>/SKILL.md`** — Claude Code
+         user-scope skills (unless
+         `OPENCODE_DISABLE_CLAUDE_CODE_SKILLS=1`)
+
+      5. **`.agents/skills/<n>/SKILL.md`** — Agent Skills
+         project-scope (OpenCode reads these by default)
+
+      6. **`~/.agents/skills/<n>/SKILL.md`** — Agent Skills
+         user-scope
+
+      7. **`.codex/skills/<n>/SKILL.md`** — Codex skills
+         project-scope
+
+      8. **`~/.codex/skills/<n>/SKILL.md`** — Codex skills
+         user-scope
+
+      9. **`.claude/agents/<n>.md`** — Claude Code
+         subagents (also read by OpenCode)
+
+      10. **`.codex/skills/<n>/SKILL.md`** (user-scope at
+          `~/.codex/skills/`)
+
+      11. **`.agents/AGENTS.md`** (project-scope Agent Skills
+          global memory)
+
+      OpenCode explicitly maps these paths in its
+      `customize-opencode.md` reference. Together they give
+      a complete picture of the team's automation playbook
+      across Claude Code, Codex, and the Agent Skills open
+      standard.
+
+    Severity is high: each file is a curated AI-instruction
+    file that routinely contains the team's internal
+    conventions, business logic, and security policies.
+  impact: |
+    Cross-tool disclosure of the team's AI-assistant rule set
+    and skill library as assembled by OpenCode. Combined with
+    the per-tool templates, gives a complete picture of the
+    team's automation across all major AI coding tools.
+  remediation: |
+    Block `.claude/skills/`, `~/.claude/skills/`, `~/.claude/CLAUDE.md`,
+    `.codex/skills/`, `~/.codex/skills/`, `.agents/skills/`,
+    `~/.agents/skills/`, `.agents/AGENTS.md`, `AGENTS.md`,
+    `AGENTS.local.md`, `CLAUDE.md`, `GEMINI.md` at the web server
+    or reverse proxy.
+  reference:
+    - https://opencode.ai/docs/skills/
+    - https://github.com/sst/opencode/blob/dev/packages/core/src/plugin/skill/customize-opencode.md
+    - https://code.claude.com/docs/en/skills (cross-tool skill standard)
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N
+    cvss-score: 7.5
+    cwe-id: CWE-200
+  metadata:
+    verified: true
+    max-request: 18
+    vendor: sst
+    product: opencode
+  tags: exposure,info-leak,opencode,cross-tool,claude,codex,agents-md,skills,subagents,ai,automations
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/AGENTS.md"
+      - "{{BaseURL}}/AGENTS.local.md"
+      - "{{BaseURL}}/CLAUDE.md"
+      - "{{BaseURL}}/GEMINI.md"
+      - "{{BaseURL}}/.agents/AGENTS.md"
+      - "{{BaseURL}}/.agents/skills/"
+      - "{{BaseURL}}/.agents/skills/index.md"
+      - "{{BaseURL}}/.agents/skills/code-review/SKILL.md"
+      - "{{BaseURL}}/.claude/skills/"
+      - "{{BaseURL}}/.claude/skills/index.md"
+      - "{{BaseURL}}/.claude/skills/code-review/SKILL.md"
+      - "{{BaseURL}}/.claude/CLAUDE.md"
+      - "{{BaseURL}}/.codex/skills/"
+      - "{{BaseURL}}/.codex/skills/index.md"
+      - "{{BaseURL}}/.codex/skills/code-review/SKILL.md"
+      - "{{BaseURL}}/.claude/agents/"
+      - "{{BaseURL}}/.claude/agents/index.md"
+      - "{{BaseURL}}/.claude/agents/code-reviewer.md"
+      - "{{BaseURL}}/.codex/agents/code-reviewer.md"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - "claude"
+          - "Claude"
+          - "codex"
+          - "Codex"
+          - "opencode"
+          - "OpenCode"
+          - "anthropic"
+          - "agent"
+          - "skill"
+          - "command"
+          - "rule"
+          - "ai"
+          - "naming"
+          - "conventions"
+          - "architecture"
+          - "endpoint"
+          - "internal"
+          - "Use "
+          - "code"
+          - "test"
+          - "build"
+          - "name"
+          - "description"
+          - "model"
+          - "tools"
+          - "alwaysApply"
+          - "globs"
+          - "opencode-ai"
+          - "AGENTS.md"
+          - "CLAUDE.md"
+        condition: or
+        case-insensitive: true
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - '(?s)^---\s*\n.*?\b(?:description|alwaysApply|globs|model|tools)\s*:[^\n]+\n---'
+          - '^name\s*:\s*[a-z0-9_-]+'
+          - '^description\s*:\s*'
+          - '^tools\s*:\s*\['
+          - '^model\s*:\s*"[^"]+"'
+          - '"model"\s*:\s*"[^"]+"'
+          - '"description"\s*:\s*"[^"]{1,200}"'
+          - '"tools"\s*:\s*\['
+          - '"subagent_type"\s*:\s*"(general-purpose|statusline-setup|Explore|Plan|feedback-synthesis|swe-bench|tool-use-coach|worktree)"'
+          - '"permissionMode"\s*:'
+          - '"mcpServers"\s*:\s*\{'
+          - '"hooks"\s*:\s*\{'
+          - '"@opencode-ai/plugin"'
+          - '"opencode-helicone-session"'
+          - '"opencode-wakatime"'
+          - '"plugin"\s*:\s*\['
+          - '(?i)Index of /(\.agents/(skills|agents)|\.claude/(skills|agents)|\.codex/(skills|agents))'
+          - '(?i)Directory listing for /(\.agents/(skills|agents)|\.claude/(skills|agents)|\.codex/(skills|agents))'
+          - '>\s*([a-zA-Z0-9_./-]+)\.md\s*<'
+          - '>\s*([a-zA-Z0-9_./-]+)/SKILL\.md\s*<'
+          - '>\s*AGENTS\.md\s*<'
+          - '>\s*CLAUDE\.md\s*<'
+
+      - type: dsl
+        dsl:
+          - '!regex("(?i)^\\s*<!doctype\\s+html", body) || regex("(?i)Index of", body) || regex("(?i)Directory listing", body) || regex("(?i)^---", body) || regex("(?i)^\\{", body)'
+
+    extractors:
+      - type: regex
+        name: rule_description
+        part: body
+        group: 1
+        regex:
+          - '^description\s*:\s*["'']?([^"''\n]{4,200})'
+
+      - type: regex
+        name: rule_name
+        part: body
+        group: 1
+        regex:
+          - '^name\s*:\s*([a-z0-9_-]+)'
+
+      - type: regex
+        name: agent_type
+        part: body
+        group: 1
+        regex:
+          - '"subagent_type"\s*:\s*"([^"]+)"'
+
+      - type: regex
+        name: plugin_refs
+        part: body
+        regex:
+          - '"(@[a-z0-9_/-]+/[a-z0-9_/-]+)"'
+
+      - type: regex
+        name: file_inventory
+        part: body
+        regex:
+          - '>\s*([a-zA-Z0-9_./-]+\.md)\s*<'
+          - '>\s*([a-zA-Z0-9_./-]+/SKILL\.md)\s*<'

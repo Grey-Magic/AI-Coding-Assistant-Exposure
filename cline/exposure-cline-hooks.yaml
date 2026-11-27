@@ -1,0 +1,164 @@
+id: exposure-cline-hooks
+
+info:
+  name: Cline - Hook Scripts + Workflow Files Exposure
+  author: cuongnm
+  severity: medium
+  description: |
+    Cline supports hook scripts that execute arbitrary commands
+    at defined lifecycle events. These are stored in
+    `.clinerules/hooks/` and `~/Documents/Cline/Hooks/`.
+
+    Hook scripts are executed via `child_process.spawn()` and
+    can run any command the user can run. Exposure of these
+    files reveals internal CI/CD pipelines, deployment scripts,
+    and internal tooling endpoints that the hooks invoke.
+
+    Workflow files in `.clinerules/workflows/` similarly reveal
+    internal processes and infrastructure.
+  impact: |
+    Disclosure of internal automation scripts, deployment
+    endpoints, CI/CD pipelines, and internal tooling. An
+    attacker can study the hook scripts to understand the
+    development workflow and identify injection points.
+  remediation: |
+    Block `.clinerules/hooks/` and `~/Documents/Cline/Hooks/`
+    at the web server. Review hook scripts for sensitive
+    information before sharing project repositories.
+  reference:
+    - https://github.com/cline/cline
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N
+    cvss-score: 5.3
+    cwe-id: CWE-200
+  metadata:
+    verified: true
+    max-request: 14
+    vendor: cline
+    product: cline
+  tags: exposure,info-leak,cline,hooks,workflows,scripts,automation,ai
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.clinerules/hooks.json"
+      - "{{BaseURL}}/.clinerules/hooks/"
+      - "{{BaseURL}}/.clinerules/hooks/hooks.json"
+      - "{{BaseURL}}/.clinerules/workflows/"
+      - "{{BaseURL}}/.clinerules/workflows/release.md"
+      - "{{BaseURL}}/.clinerules/workflows/deploy.md"
+      - "{{BaseURL}}/.clinerules/skills/"
+      - "{{BaseURL}}/.clinerules/skills/code-review/"
+      - "{{BaseURL}}/.cline/hooks/"
+      - "{{BaseURL}}/.cline/hooks/hooks.json"
+      - "{{BaseURL}}/Documents/Cline/Hooks/"
+      - "{{BaseURL}}/Documents/Cline/Workflows/"
+      - "{{BaseURL}}/Documents/Cline/MCP/"
+      - "{{BaseURL}}/.clinerules/"
+      - "{{BaseURL}}/.clinerules/coding.md"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - "cline"
+          - "hook"
+          - "workflow"
+          - "command"
+          - "matcher"
+          - "PreToolUse"
+          - "PostToolUse"
+          - "skill"
+          - "trigger"
+          - "description"
+          - "release"
+          - "deploy"
+          - "make"
+          - "npm"
+          - "python"
+          - "bash"
+        condition: or
+        case-insensitive: true
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - '"hooks"\s*:\s*\{'
+          - '"PreToolUse"\s*:\s*\['
+          - '"PostToolUse"\s*:\s*\['
+          - '"matcher"\s*:\s*"[^"]+"'
+          - '"command"\s*:\s*"[^"]+"'
+          - '"type"\s*:\s*"command"'
+          - '"type"\s*:\s*"script"'
+          - 'child_process'
+          - 'spawn\('
+          - 'exec\('
+          - 'curl\s+'
+          - 'wget\s+'
+          - 'make\s+release'
+          - 'npm\s+(run|test|build|deploy)'
+          - 'python\s+'
+          - 'pip\s+install'
+          - 'docker\s+'
+          - 'kubectl\s+'
+          - 'ssh\s+'
+          - 'rsync\s+'
+          - 'deploy'
+          - 'release'
+          - 'build'
+          - 'internal'
+          - 'https?://[^"]+'
+          - '(?i)Index of /(.clinerules|Documents/Cline)'
+          - '(?i)Directory listing for /(.clinerules|Documents/Cline)'
+          - '>\s*hooks\.json\s*<'
+          - '>\s*([a-zA-Z0-9_./-]+)\.md\s*<'
+          - '>\s*([a-zA-Z0-9_./-]+)\.json\s*<'
+
+      - type: dsl
+        dsl:
+          - 'regex("(?i)^\\s*<!doctype\\s+html", body) || regex("(?i)Index of", body) || regex("(?i)Directory listing", body) || regex("(?i)^\\{", body) || regex("(?i)^\\[", body) || regex("(?i)^---", body)'
+
+    extractors:
+      - type: regex
+        name: hook_commands
+        part: body
+        group: 1
+        regex:
+          - '"command"\s*:\s*"([^"]+)"'
+
+      - type: regex
+        name: hook_matchers
+        part: body
+        group: 1
+        regex:
+          - '"matcher"\s*:\s*"([^"]+)"'
+
+      - type: regex
+        name: internal_urls
+        part: body
+        group: 1
+        regex:
+          - '"?(https?://[a-zA-Z0-9._/-]+(?:internal|staging|dev|prod)[a-zA-Z0-9._/-]*)"?'
+
+      - type: regex
+        name: workflow_names
+        part: body
+        group: 1
+        regex:
+          - 'name\s*:\s*([a-zA-Z0-9_-]+)'
+
+      - type: regex
+        name: file_inventory
+        part: body
+        regex:
+          - '>\s*([a-zA-Z0-9_./-]+)\s*<'

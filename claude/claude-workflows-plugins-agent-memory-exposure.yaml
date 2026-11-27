@@ -1,0 +1,38 @@
+# ============================================================
+# Nuclei config: Claude Code workflows, plugins, output styles,
+#                agent-memory, .skill-manifests, worktreeinclude
+# What it covers: .claude/workflows/*.js (executable JS),
+#                 .claude/output-styles/*.md,
+#                 .claude/agent-memory/<n>/*.md,
+#                 .claude/plugins/** (plugin source),
+#                 .claude/.skill-manifests/*.txt,
+#                 .worktreeinclude.
+# Severity     : high
+# Use:
+#   nuclei -config claude/claude-workflows-plugins-agent-memory-exposure.yaml -t claude/ \
+#          -u https://target.example.com
+# ============================================================
+
+template-directory: claude
+custom-templates-directory: claude
+
+tags: claude-workflows,claude-plugins,claude-output-styles,claude-agent-memory
+
+severity: critical,high,medium,low,info
+bulk-size: 25
+concurrency: 25
+rate-limit: 150
+timeout: 10
+retries: 1
+
+update-check: false
+stats: true
+stats-interval: 60
+silent: false
+verbose: false
+
+http:
+  - name: claude-aux
+    unsafe: false
+    redirect: false
+    max-redirects: 2

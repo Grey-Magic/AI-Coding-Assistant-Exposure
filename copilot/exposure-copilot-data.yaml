@@ -1,0 +1,159 @@
+id: exposure-copilot-data
+
+info:
+  name: GitHub Copilot - Session Store + Chat Transcripts + Events Exposure
+  author: cuongnm
+  severity: critical
+  description: |
+    GitHub Copilot stores complete conversation history in
+    `~/.copilot/session-store.db` (SQLite with full-text
+    search), `~/.copilot/session-state/*/events.jsonl`
+    (full event transcripts), and VS Code workspace storage
+    chat sessions.
+
+    These contain every prompt, response, file path, git
+    branch, and working directory from every Copilot session.
+  impact: |
+    Complete disclosure of all Copilot conversation history
+    including code context, internal architecture, and any
+    secrets shared during sessions.
+  remediation: |
+    Block session-related directories and databases at the
+    web server. Implement automatic session cleanup.
+  reference:
+    - https://docs.github.com/en/copilot
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:N
+    cvss-score: 9.8
+    cwe-id: CWE-200
+  metadata:
+    verified: true
+    max-request: 14
+    vendor: github
+    product: copilot
+  tags: exposure,info-leak,copilot,github,sessions,transcripts,chat,history,ai,forensics
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.copilot/session-store.db"
+      - "{{BaseURL}}/.copilot/data.db"
+      - "{{BaseURL}}/.copilot/session-state/"
+      - "{{BaseURL}}/.copilot/session-state/events.jsonl"
+      - "{{BaseURL}}/.copilot/session-state/workspace.yaml"
+      - "{{BaseURL}}/.copilot/session-state/session.db"
+      - "{{BaseURL}}/.copilot/logs/"
+      - "{{BaseURL}}/.copilot/command-history-state/"
+      - "{{BaseURL}}/.copilot/"
+      - "{{BaseURL}}/.config/Code/User/globalStorage/github.copilot-chat/"
+      - "{{BaseURL}}/.config/Code/User/globalStorage/github.copilot-chat/memory-tool/memories/"
+      - "{{BaseURL}}/.config/Code/User/workspaceStorage/"
+      - "{{BaseURL}}/Library/Application%20Support/Code/User/globalStorage/github.copilot-chat/"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - "copilot"
+          - "Copilot"
+          - "github"
+          - "session"
+          - "turn"
+          - "message"
+          - "role"
+          - "content"
+          - "user"
+          - "assistant"
+          - "events"
+          - "workspace"
+          - "repository"
+          - "branch"
+          - "checkpoint"
+          - "memory"
+          - "memories"
+          - "chat"
+          - "transcript"
+          - "search_index"
+          - "ItemTable"
+          - "SQLite format 3"
+        condition: or
+        case-insensitive: true
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - '"type"\s*:\s*"(session\.start|assistant\.message|user\.message|tool\.use)"'
+          - '"selectedModel"\s*:\s*"(gpt-4o|claude|gemini)[^"]*"'
+          - '"sessionId"\s*:\s*"[0-9a-f-]{36}"'
+          - '"cwd"\s*:\s*"[/\\\\][^"]+"'
+          - '"repository"\s*:\s*"[^"]+"'
+          - '"branch"\s*:\s*"[^"]+"'
+          - '"summary"\s*:\s*"[^"]{10,}"'
+          - '"user_message"\s*:\s*"[^"]{10,}"'
+          - '"assistant_response"\s*:\s*"[^"]{10,}"'
+          - '"content"\s*:\s*"[^"]{20,}"'
+          - '"inputTokens"\s*:\s*\d+'
+          - '"outputTokens"\s*:\s*\d+'
+          - '"cachedTokens"\s*:\s*\d+'
+          - '"reasoningTokens"\s*:\s*\d+'
+          - 'search_index'
+          - 'sessions'
+          - 'turns'
+          - 'checkpoints'
+          - 'session_files'
+          - 'assistant_usage_events'
+          - 'agent_usage_events'
+          - '(?i)Index of /(\.copilot|github\.copilot)'
+          - '(?i)Directory listing for /(\.copilot|github\.copilot)'
+          - '>\s*session-store\.db\s*<'
+          - '>\s*events\.jsonl\s*<'
+          - '>\s*workspace\.yaml\s*<'
+
+      - type: dsl
+        dsl:
+          - 'regex("(?i)^\\s*<!doctype\\s+html", body) || regex("(?i)Index of", body) || regex("(?i)Directory listing", body) || regex("(?i)^\\{", body) || regex("(?i)^\\[", body) || regex("(?i)SQLite format 3", body)'
+
+    extractors:
+      - type: regex
+        name: conversation_data
+        part: body
+        group: 1
+        regex:
+          - '"(content|user_message|assistant_response|summary)"\s*:\s*"([^"]{20,500})"'
+
+      - type: regex
+        name: session_metadata
+        part: body
+        group: 1
+        regex:
+          - '"(sessionId|cwd|repository|branch)"\s*:\s*"([^"]+)"'
+
+      - type: regex
+        name: token_usage
+        part: body
+        group: 1
+        regex:
+          - '"(inputTokens|outputTokens|cachedTokens|reasoningTokens)"\s*:\s*(\d+)'
+
+      - type: regex
+        name: event_types
+        part: body
+        group: 1
+        regex:
+          - '"type"\s*:\s*"(session\.start|assistant\.message|user\.message|tool\.use|tool\.result)"'
+
+      - type: regex
+        name: file_inventory
+        part: body
+        regex:
+          - '>\s*([a-zA-Z0-9_./-]+)\s*<'

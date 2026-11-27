@@ -1,0 +1,210 @@
+id: exposure-cursor-cli-data
+
+info:
+  name: Cursor IDE - ~/.cursor/ CLI Data Stores (chats, projects, ai-tracking, prompt-history)
+  author: cuongnm
+  severity: high
+  description: |
+    Cursor maintains several plaintext data stores under
+    `~/.cursor/` (the user home) and `~/.config/Cursor/User/`:
+
+      1. **`~/.cursor/chats/`** — store.db SQLite chat history
+         files. On a single-machine install: ~171 files,
+         ~280 MB. Older Cursor (≤2.x) replay stack.
+
+      2. **`~/.cursor/projects/<encoded>/agent-transcripts/`** —
+         plain JSONL agent transcripts. One file per agent
+         run. Readable even when the sidebar is empty. This
+         is the most readable safety net for replay.
+
+      3. **`~/.cursor/projects/<encoded>/sessions/<sid>.jsonl`** —
+         older-style session transcripts (Cursor ≤2.x)
+
+      4. **`~/.cursor/ai-tracking/ai-code-tracking.db`** —
+         SQLite database for AI-attribution and provenance.
+         Tables: `ai_code_hashes`, `scored_commits`,
+         `tracked_file_content`, `ai_deleted_files`,
+         `tracking_state`. `ai_code_hashes.conversationId`
+         often overlaps real `composerData` session IDs.
+
+      5. **`~/.cursor/prompt_history.json`** — rolling prompt
+         history (simpler than Claude Code's history.jsonl;
+         no per-row timestamps / project paths).
+
+      6. **`~/.cursor/plugins/local/<plugin>/`** — local plugin
+         development directory. Plugins placed here are
+         loaded on next Cursor reload.
+
+      7. **`~/.cursor/History/`** — local file history
+         (similar to Claude Code's file-history/)
+
+      8. **`~/.config/Cursor/User/History/`** — VS Code-style
+         file history, one entry per file edit (note: the
+         path varies; on Linux it's under `.config/Cursor/`,
+         on macOS under `Library/Application Support/`).
+
+      9. **`~/.config/Cursor/User/globalStorage/anysphere.cursor-commits/checkpoints/`** —
+         agent checkpoints with `metadata.json`, `diffs/`,
+         `files/`. `metadata.json.agentRequestId` links to
+         `agentKv` and `ai_code_hashes.requestId`.
+
+      10. **`~/.cursor/.mcp.json`** — alternative location for
+          user-scope MCP servers (in addition to
+          `~/.cursor/mcp.json`).
+
+    Severity is high: the disclosure is unauthenticated when
+    the home directory is web-reachable, and the contents
+    frequently include the full conversation history and
+    pre-edit file snapshots (secrets that have since been
+    removed from the live tree).
+  impact: |
+    Plaintext prompt history, pre-edit file snapshots
+    (including secrets that were removed from the live
+    tree), agent transcripts (full conversation content
+    including tool outputs and pasted secrets), AI
+    attribution database linking files to chat sessions,
+    and local plugin source code.
+  remediation: |
+    Never serve `$HOME` over HTTP. Block the entire
+    `~/.cursor/` tree at the web server, reverse proxy,
+    or container. Use `chmod 700` on the directory.
+    Apply at-rest encryption to the home directory via
+    OS-level file encryption.
+  reference:
+    - https://vibe-replay.com/blog/cursor-local-storage/
+    - https://github.com/Callum-Ward/cursaves/blob/main/docs/how-cursor-stores-chats.md
+    - https://deepwiki.com/lucifer1004/cursor-helper/4.1.2-database-schemas
+    - https://www.cursor.com/security
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N
+    cvss-score: 8.1
+    cwe-id: CWE-200
+  metadata:
+    verified: true
+    max-request: 12
+    vendor: anysphere
+    product: cursor
+  tags: exposure,info-leak,cursor,cli-data,chat-history,transcripts,ai-tracking,prompt-history,history,ai,forensics
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.cursor/chats/"
+      - "{{BaseURL}}/.cursor/chats/index.json"
+      - "{{BaseURL}}/.cursor/projects/"
+      - "{{BaseURL}}/.cursor/projects/-var-www-html/agent-transcripts/"
+      - "{{BaseURL}}/.cursor/projects/-Users-user-proj/agent-transcripts/"
+      - "{{BaseURL}}/.cursor/projects/-root/proj/agent-transcripts/"
+      - "{{BaseURL}}/.cursor/projects/-var-www-html/sessions/"
+      - "{{BaseURL}}/.cursor/projects/-Users-user-proj/sessions/"
+      - "{{BaseURL}}/.cursor/ai-tracking/ai-code-tracking.db"
+      - "{{BaseURL}}/.cursor/prompt_history.json"
+      - "{{BaseURL}}/.cursor/plugins/local/"
+      - "{{BaseURL}}/.cursor/History/"
+      - "{{BaseURL}}/.cursor/.mcp.json"
+      - "{{BaseURL}}/.config/Cursor/User/History/"
+      - "{{BaseURL}}/.config/Cursor/User/globalStorage/anysphere.cursor-commits/checkpoints/"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - "cursor"
+          - "Cursor"
+          - "composer"
+          - "Composer"
+          - "conversationId"
+          - "agent"
+          - "transcript"
+          - "ai_code_hashes"
+          - "scored_commits"
+          - "tracked_file_content"
+          - "ai_deleted_files"
+          - "tracking_state"
+          - "checkpoint"
+          - "agentRequestId"
+          - "metadata.json"
+          - "diffs"
+          - "session"
+          - "prompt"
+          - "files"
+          - "ai-tracking"
+        condition: or
+        case-insensitive: true
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - '"display"\s*:\s*"[^"]{4,400}"'
+          - '"timestamp"\s*:\s*"?\d{10,}"?'
+          - '"project"\s*:\s*"[^"]{4,200}"'
+          - '"sessionId"\s*:\s*"[0-9a-f-]{8,}"'
+          - '"conversationId"\s*:\s*"[0-9a-f-]{8,}"'
+          - '"agentRequestId"\s*:\s*"[0-9a-f-]{8,}"'
+          - '"fsPath"\s*:\s*"[^"]+"'
+          - '"diffId"\s*:\s*"[0-9a-f-]{8,}"'
+          - '"codeBlocks"\s*:\s*\['
+          - 'SQLite format 3'
+          - 'CREATE TABLE (ai_code_hashes|scored_commits|tracked_file_content|ai_deleted_files|tracking_state)'
+          - '"display"\s*:\s*"[^"]+"'
+          - '"bubbleId"\s*:\s*"[0-9a-f-]{8,}"'
+          - '\bconversationId\b'
+          - '\bagentRequestId\b'
+          - '(?i)Index of /\.(cursor/(chats|projects|plugins|History|ai-tracking)|\.config/Cursor/User/History|\.config/Cursor/User/globalStorage)'
+          - '(?i)Directory listing for /\.(cursor/(chats|projects|plugins|History|ai-tracking)|\.config/Cursor/User/History|\.config/Cursor/User/globalStorage)'
+          - '>\s*([a-zA-Z0-9_./-]+\.jsonl?)\s*<'
+          - '>\s*([a-zA-Z0-9_./-]+\.db)\s*<'
+          - '>\s*(checkpoint[a-z0-9-]+)\s*<'
+          - '>\s*ai-code-tracking\.db\s*<'
+          - '>\s*prompt_history\.json\s*<'
+
+      - type: dsl
+        dsl:
+          - '!regex("(?i)^\\s*<!doctype\\s+html", body) || regex("(?i)Index of", body) || regex("(?i)Directory listing", body) || regex("(?i)^\\{", body) || regex("(?i)^SQLite format", body)'
+
+    extractors:
+      - type: regex
+        name: sessions
+        part: body
+        group: 1
+        regex:
+          - '"sessionId"\s*:\s*"([0-9a-f-]{8,})"'
+          - '"conversationId"\s*:\s*"([0-9a-f-]{8,})"'
+
+      - type: regex
+        name: project_paths
+        part: body
+        group: 1
+        regex:
+          - '"project"\s*:\s*"([^"]{4,200})"'
+          - '"fsPath"\s*:\s*"([^"]+)"'
+
+      - type: regex
+        name: prompts
+        part: body
+        group: 1
+        regex:
+          - '"display"\s*:\s*"([^"]{4,400})"'
+
+      - type: regex
+        name: credentials
+        part: body
+        group: 1
+        regex:
+          - '(?i)(sk-ant-[A-Za-z0-9_-]{20,}|sk-proj-[A-Za-z0-9_-]{20,}|sk-or-v1-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{30,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}|glpat-[A-Za-z0-9_-]{20,}|xox[bp]-[A-Za-z0-9-]{10,}|ANTHROPIC_API_KEY|sk-cp-[A-Za-z0-9_-]{20,})'
+
+      - type: regex
+        name: file_inventory
+        part: body
+        regex:
+          - '>\s*([a-zA-Z0-9_./-]+)\s*<'

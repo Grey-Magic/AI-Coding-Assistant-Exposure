@@ -1,0 +1,130 @@
+id: exposure-cline-mcp
+
+info:
+  name: Cline - MCP Server Configuration with Embedded Tokens Exposure
+  author: cuongnm
+  severity: critical
+  description: |
+    Cline's MCP server configuration file stores full server
+    definitions including embedded environment variables that
+    frequently contain API keys, OAuth tokens, and credentials.
+    The file is at `.cline/data/settings/cline_mcp_settings.json`
+    (VS Code) or `~/.cline/data/settings/cline_mcp_settings.json`
+    (CLI mode).
+
+    VS Code Settings Sync automatically uploads this file to
+    GitHub as plaintext, making the tokens accessible from any
+    synced device and potentially from the GitHub API.
+  impact: |
+    Disclosure of all MCP server credentials including GitHub
+    tokens, database passwords, API keys, and custom server
+    authentication. Attacker can connect to exposed MCP servers
+    and exfiltrate data or execute tools.
+  remediation: |
+    Block `.cline/data/settings/` at the web server. Never embed
+    credentials in MCP `env` blocks — use OS environment variables
+    or a secrets manager instead. Disable Settings Sync for MCP
+    configuration keys.
+  reference:
+    - https://github.com/cline/cline
+    - https://modelcontextprotocol.io/docs
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:N
+    cvss-score: 9.8
+    cwe-id: CWE-256
+  metadata:
+    verified: true
+    max-request: 10
+    vendor: cline
+    product: cline
+  tags: exposure,info-leak,cline,mcp,api-key,tokens,settings-sync,vscode,ai
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.cline/data/settings/cline_mcp_settings.json"
+      - "{{BaseURL}}/.cline/data/settings/global-settings.json"
+      - "{{BaseURL}}/.cline/data/settings/providers.json"
+      - "{{BaseURL}}/.cline/data/cache/"
+      - "{{BaseURL}}/.cline/data/cache/remote_config_org.json"
+      - "{{BaseURL}}/.cline/data/cache/mcp_marketplace_catalog.json"
+      - "{{BaseURL}}/.config/Code/User/globalStorage/saoudrizwan.claude-dev/settings/cline_mcp_settings.json"
+      - "{{BaseURL}}/.config/Code/User/globalStorage/saoudrizwan.claude-dev/settings/global-settings.json"
+      - "{{BaseURL}}/Library/Application%20Support/Code/User/globalStorage/saoudrizwan.claude-dev/settings/cline_mcp_settings.json"
+      - "{{BaseURL}}/Library/Application%20Support/Code/User/globalStorage/saoudrizwan.claude-dev/settings/global-settings.json"
+      - "{{BaseURL}}/.cline/data/"
+      - "{{BaseURL}}/.cline/data/settings/"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - "mcpServers"
+          - "command"
+          - "args"
+          - "env"
+          - "cline"
+          - "claude-dev"
+          - "saoudrizwan"
+          - "settings"
+        condition: or
+        case-insensitive: true
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - '"mcpServers"\s*:\s*\{'
+          - '"command"\s*:\s*"(npx|node|python|bash|uvx)"'
+          - '"env"\s*:\s*\{'
+          - '"GITHUB_TOKEN"\s*:\s*"gh[po]_[A-Za-z0-9]{20,}"'
+          - '"DATABASE_URL"\s*:\s*"postgres(ql)?://[^"]+"'
+          - '"API_KEY"\s*:\s*"[A-Za-z0-9_-]{20,}"'
+          - '"SECRET"\s*:\s*"[A-Za-z0-9_-]{20,}"'
+          - '"TOKEN"\s*:\s*"[A-Za-z0-9_-]{20,}"'
+          - '"PASSWORD"\s*:\s*"[^"]{8,}"'
+          - 'sk-[A-Za-z0-9_-]{20,}'
+          - 'gh[po]_[A-Za-z0-9]{20,}'
+          - 'AKIA[0-9A-Z]{16}'
+          - 'AIza[0-9A-Za-z_-]{20,}'
+
+      - type: dsl
+        dsl:
+          - '!regex("(?i)^\\s*<!doctype\\s+html", body) || regex("(?i)^\\{", body)'
+
+    extractors:
+      - type: regex
+        name: mcp_server_names
+        part: body
+        group: 1
+        regex:
+          - '"([a-zA-Z0-9_-]+)"\s*:\s*\{\s*"command"'
+
+      - type: regex
+        name: embedded_tokens
+        part: body
+        group: 1
+        regex:
+          - '"([A-Z_]+)"\s*:\s*"(gh[po]_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{20,}|[^"]{20,})"'
+
+      - type: regex
+        name: mcp_commands
+        part: body
+        group: 1
+        regex:
+          - '"command"\s*:\s*"([^"]+)"'
+
+      - type: regex
+        name: file_inventory
+        part: body
+        regex:
+          - '>\s*([a-zA-Z0-9_./-]+)\s*<'

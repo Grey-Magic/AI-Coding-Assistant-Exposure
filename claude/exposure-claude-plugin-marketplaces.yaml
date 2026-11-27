@@ -1,0 +1,208 @@
+id: exposure-claude-plugin-marketplaces
+
+info:
+  name: Claude Code - Plugin Marketplace Catalog and Installed Plugin Cache
+  author: cuongnm
+  severity: high
+  description: |
+    Claude Code ships a plugin system with two separate directory
+    trees:
+
+      1. `.claude-plugins/` (repo-root marketplace catalog) — holds
+         a `.claude-plugin/marketplace.json` index file that lists
+         every plugin the team distributes, with their
+         owner/email, descriptions, version, source (relative path,
+         GitHub repo, GitLab URL, npm package, or git subdir),
+         and the marketplace's metadata.
+
+      2. `~/.claude/plugins/` (user-scope installed plugin cache)
+         — holds cloned marketplaces, installed plugin versions,
+         per-plugin data, the `known_marketplaces.json` registry,
+         install-plugin index, and (when a marketplace was added
+         via `command` source in link mode) symlinks back to the
+         original directory.
+
+    Per the official Claude Code docs, the marketplace catalog
+    lives at `.claude-plugin/marketplace.json` at the **repo
+    root** of the marketplace repository (not under `.claude/`),
+    while individual plugin manifests live at
+    `<plugin>/.claude-plugin/plugin.json` (also at the plugin
+    root, not under `.claude/`).
+
+    Disclosing either is high-value recon:
+
+      - The catalog reveals the team's custom plugin inventory
+        (internal security review tools, deploy automation,
+        incident response workflows, internal API clients), the
+        git repos / GitHub orgs they live in, the team
+        owner-emails, and which versions are pinned where.
+
+      - The user-scope cache contains the actual cloned source
+        for every installed marketplace — i.e. full plugin
+        source code from internal repositories.
+
+      - `known_marketplaces.json` records which marketplaces the
+        user has approved and their sources (the registry of
+        "this user trusts these plugin sources").
+
+    Severity is high because the marketplace catalog is
+    frequently committed to git (it's a public-by-design
+    discovery file) and routinely exposed when a working
+    directory is served over HTTP.
+  impact: |
+    Recon into the team's custom automation tooling (plugin
+    inventory, owners, repos, versions), disclosure of installed
+    plugin source code, and the registry of marketplace sources
+    the user has trusted.
+  remediation: |
+    Block `.claude-plugin/`, `.claude-plugins/`, and
+    `~/.claude/plugins/` at the web server, reverse proxy, or
+    CDN. Treat the marketplace catalog as a sensitive
+    configuration file: it does not need to be world-readable
+    even if the marketplace is intended for internal use.
+  reference:
+    - https://code.claude.com/docs/en/plugins
+    - https://code.claude.com/docs/en/plugins-reference
+    - https://code.claude.com/docs/en/claude-directory
+    - https://ice-ice-bear.github.io/posts/2026-04-03-claude-code-plugin-marketplace/
+    - https://github.com/anthropics/claude-code/issues/49669
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N
+    cvss-score: 7.5
+    cwe-id: CWE-200
+  metadata:
+    verified: true
+    max-request: 10
+    vendor: anthropic
+    product: claude-code
+  tags: exposure,info-leak,claude,claude-code,claude-plugins,claude-marketplace,plugin,anthropic,ai
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.claude-plugin/plugin.json"
+      - "{{BaseURL}}/.claude-plugin/marketplace.json"
+      - "{{BaseURL}}/.claude-plugins/"
+      - "{{BaseURL}}/.claude-plugins/marketplace.json"
+      - "{{BaseURL}}/.claude-plugins/index.json"
+      - "{{BaseURL}}/.claude-plugins/known_marketplaces.json"
+      - "{{BaseURL}}/.claude-plugins/hello-plugin/.claude-plugin/plugin.json"
+      - "{{BaseURL}}/.claude/plugins/"
+      - "{{BaseURL}}/.claude/plugins/known_marketplaces.json"
+      - "{{BaseURL}}/.claude/plugins/installed/"
+      - "{{BaseURL}}/.claude/plugins/marketplaces/"
+      - "{{BaseURL}}/.claude/plugins/cache/"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - "claude"
+          - "Claude"
+          - "anthropic"
+          - "Anthropic"
+          - "plugin"
+          - "plugins"
+          - "marketplace"
+          - "marketplaces"
+          - "source"
+          - "version"
+          - "owner"
+          - "description"
+          - "name"
+          - "plugins"
+          - "extraKnownMarketplaces"
+          - "enabledPlugins"
+        condition: or
+        case-insensitive: true
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - '"marketplace"\s*:\s*"[^"]{1,80}"'
+          - '"pluginRoot"\s*:\s*"[^"]+"'
+          - '"source"\s*:\s*"([^"]+)"'
+          - '"source"\s*:\s*\{'
+          - '"repo"\s*:\s*"[^"]+"'
+          - '"plugins"\s*:\s*\['
+          - '"marketplaces"\s*:\s*\{'
+          - '"known_marketplaces"\s*:\s*\{'
+          - '"owner"\s*:\s*\{'
+          - '"extraKnownMarketplaces"\s*:\s*\{'
+          - '"enabledPlugins"\s*:\s*\{'
+          - '"command"\s*:\s*"[^"]+"'
+          - '"args"\s*:\s*\['
+          - '"env"\s*:\s*\{'
+          - '"git-subdir"\s*:'
+          - '"github"\s*:'
+          - '"url"\s*:\s*"https?://'
+          - '"sha"\s*:\s*"[0-9a-f]{7,}"'
+          - '"version"\s*:\s*"[0-9]+\.[0-9]+\.[0-9]+'
+          - '(?i)Index of /\.(claude-plugin|claude-plugins|claude/plugins)'
+          - '(?i)Directory listing for /\.(claude-plugin|claude-plugins|claude/plugins)'
+
+      - type: dsl
+        dsl:
+          - '!regex("(?i)^\\s*<!doctype\\s+html", body) || regex("(?i)Index of", body) || regex("(?i)Directory listing", body) || regex("(?i)^\\{", body)'
+
+    extractors:
+      - type: regex
+        name: marketplace_name
+        part: body
+        group: 1
+        regex:
+          - '"name"\s*:\s*"([^"]{1,80})"'
+
+      - type: regex
+        name: plugin_root
+        part: body
+        group: 1
+        regex:
+          - '"pluginRoot"\s*:\s*"([^"]+)"'
+
+      - type: regex
+        name: plugin_repos
+        part: body
+        regex:
+          - '"repo"\s*:\s*"([^"]+)"'
+
+      - type: regex
+        name: plugin_urls
+        part: body
+        regex:
+          - '"url"\s*:\s*"(https?://[^"]+)"'
+
+      - type: regex
+        name: plugin_sources
+        part: body
+        regex:
+          - '"source"\s*:\s*"([^"]+)"'
+
+      - type: regex
+        name: owner_email
+        part: body
+        group: 1
+        regex:
+          - '"email"\s*:\s*"([^"@]+@[^"]+)"'
+
+      - type: regex
+        name: shas
+        part: body
+        regex:
+          - '"sha"\s*:\s*"([0-9a-f]{7,})"'
+
+      - type: regex
+        name: marketplace_count
+        part: body
+        regex:
+          - '"plugins"\s*:\s*\[\s*(\d+)?'

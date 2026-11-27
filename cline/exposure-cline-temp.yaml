@@ -1,0 +1,173 @@
+id: exposure-cline-temp
+
+info:
+  name: Cline - Temp Files + System Prompts + Telemetry Exposure
+  author: cuongnm
+  severity: medium
+  description: |
+    Cline creates temporary files in the system temp directory
+    including system prompts (which may contain full project
+    context and internal instructions), large command outputs,
+    and audio recordings. These files persist until cleanup
+    (50-hour max age for large outputs).
+
+    Cline also sends telemetry to PostHog at `data.cline.bot`
+    by default, and stores OpenTelemetry configuration in
+    global state. The machine ID (hardware serial number) is
+    used as the PostHog distinct ID.
+  impact: |
+    Disclosure of system prompts reveals the full project
+    context, internal rules, and security configuration.
+    Telemetry configuration reveals monitoring infrastructure.
+    Hardware serial number enables device tracking.
+  remediation: |
+    Block temp directories at the web server. Set
+    `POSTHOG_TELEMETRY_ENABLED=false` environment variable.
+    Avoid storing hardware identifiers in application state.
+  reference:
+    - https://github.com/cline/cline
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N
+    cvss-score: 5.3
+    cwe-id: CWE-200
+  metadata:
+    verified: true
+    max-request: 10
+    vendor: cline
+    product: cline
+  tags: exposure,info-leak,cline,system-prompt,telemetry,temp,posthog,machine-id,ai
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/tmp/cline/"
+      - "{{BaseURL}}/tmp/cline/cline-system-prompt.txt"
+      - "{{BaseURL}}/tmp/cline/large-output-"
+      - "{{BaseURL}}/.cline/data/"
+      - "{{BaseURL}}/.cline/data/secrets.json"
+      - "{{BaseURL}}/.cline/log/"
+      - "{{BaseURL}}/.cline/log/cline.log"
+      - "{{BaseURL}}/.cline/data/settings/global-settings.json"
+      - "{{BaseURL}}/.config/Code/User/globalStorage/saoudrizwan.claude-dev/"
+      - "{{BaseURL}}/Library/Application%20Support/Code/User/globalStorage/saoudrizwan.claude-dev/"
+      - "{{BaseURL}}/tmp/chrome-debug-profile/"
+      - "{{BaseURL}}/tmp/cline_recording.webm"
+      - "{{BaseURL}}/.cline/puppeteer/"
+      - "{{BaseURL}}/.clineignore"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - "cline"
+          - "claude-dev"
+          - "saoudrizwan"
+          - "system"
+          - "prompt"
+          - "context"
+          - "instruction"
+          - "tool"
+          - "model"
+          - "provider"
+          - "PostHog"
+          - "posthog"
+          - "data.cline.bot"
+          - "openTelemetry"
+          - "machineId"
+          - "generatedMachineId"
+          - "secrets"
+          - "apiKey"
+          - "log"
+          - "output"
+          - "background"
+          - "recording"
+          - "chrome-debug"
+          - "puppeteer"
+          - "chromium"
+          - "browser"
+          - "cookie"
+          - "session"
+          - "ignore"
+          - "clineignore"
+          - "webm"
+          - "audio"
+          - "voice"
+        condition: or
+        case-insensitive: true
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - '(?i)system\s*prompt'
+          - '(?i)you\s+are\s+an?\s+AI'
+          - '(?i)instructions?\s*:'
+          - '(?i)context\s*:'
+          - '(?i)rules?\s*:'
+          - '"systemPrompt"\s*:\s*"'
+          - '"context"\s*:\s*"[^"]{100,}"'
+          - '"posthog"\s*:\s*\{'
+          - '"distinct_id"\s*:\s*"[a-f0-9-]{36}"'
+          - '"data\.cline\.bot"'
+          - '"openTelemetryEnabled"\s*:\s*(true|false)'
+          - '"openTelemetryOtlpEndpoint"\s*:\s*"https?://[^"]+"'
+          - '"cline\.generatedMachineId"\s*:\s*"[a-f0-9-]{36}"'
+          - '"generatedMachineId"\s*:\s*"[a-f0-9-]{36}"'
+          - 'PostHog'
+          - 'telemetry'
+          - 'feature_flag'
+          - '(?i)large[-_]output'
+          - '(?i)background[-_]task'
+          - '(?i)recording'
+          - '(?i)audio'
+          - '>\s*cline-system-prompt.*\s*<'
+          - '>\s*large-output.*\s*<'
+          - '>\s*cline\.log\s*<'
+
+      - type: dsl
+        dsl:
+          - 'regex("(?i)^\\s*<!doctype\\s+html", body) || regex("(?i)Index of", body) || regex("(?i)Directory listing", body) || regex("(?i)^\\{", body) || regex("(?i)^\\[", body) || regex("(?i)^---", body) || regex("(?i)system prompt", body)'
+
+    extractors:
+      - type: regex
+        name: system_prompts
+        part: body
+        group: 1
+        regex:
+          - '(?i)(?:system.?prompt|instructions?)\s*[:=]\s*"([^"]{50,500})"'
+
+      - type: regex
+        name: telemetry_endpoints
+        part: body
+        group: 1
+        regex:
+          - '"?(https?://[a-z0-9._-]+(?:cline|posthog|data\.cline)[a-z0-9._/-]*)"?'
+
+      - type: regex
+        name: machine_ids
+        part: body
+        group: 1
+        regex:
+          - '"(generatedMachineId|distinct_id)"\s*:\s*"([a-f0-9-]{36})"'
+
+      - type: regex
+        name: otel_config
+        part: body
+        group: 1
+        regex:
+          - '"(openTelemetryOtlpEndpoint|openTelemetryOtlpProtocol)"\s*:\s*"([^"]+)"'
+
+      - type: regex
+        name: file_inventory
+        part: body
+        regex:
+          - '>\s*([a-zA-Z0-9_./-]+)\s*<'

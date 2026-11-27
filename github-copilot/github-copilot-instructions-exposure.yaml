@@ -1,0 +1,36 @@
+# ============================================================
+# Nuclei config: GitHub Copilot - .github/copilot-instructions.md
+#                and modular .instructions.md files
+# What it covers: project-scope .github/copilot-instructions.md,
+#                 .github/instructions/*.instructions.md (with
+#                 applyTo/excludeAgent), .github/agents/,
+#                 user-scope ~/.copilot/.
+# Severity     : high
+# Use:
+#   nuclei -config github-copilot/github-copilot-instructions-exposure.yaml -t github-copilot/ \
+#          -u https://target.example.com
+# ============================================================
+
+template-directory: github-copilot
+custom-templates-directory: github-copilot
+
+tags: github-copilot,copilot,github,ai,instructions,AGENTS-md
+
+severity: critical,high,medium,low,info
+bulk-size: 25
+concurrency: 25
+rate-limit: 150
+timeout: 10
+retries: 1
+
+update-check: false
+stats: true
+stats-interval: 60
+silent: false
+verbose: false
+
+http:
+  - name: github-copilot-instructions
+    unsafe: false
+    redirect: false
+    max-redirects: 2

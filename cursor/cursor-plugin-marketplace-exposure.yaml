@@ -1,0 +1,34 @@
+# ============================================================
+# Nuclei config: Cursor IDE - .cursor-plugin/ + marketplace.json
+# What it covers: per-plugin manifest, marketplace catalog
+#                 (multi-plugin repo), Agent Plugin format
+#                 (plugin.json at plugin root).
+# Severity     : high
+# Use:
+#   nuclei -config cursor/cursor-plugin-marketplace-exposure.yaml -t cursor/ \
+#          -u https://target.example.com
+# ============================================================
+
+template-directory: cursor
+custom-templates-directory: cursor
+
+tags: cursor,cursor-plugin,marketplace,ai
+
+severity: critical,high,medium,low,info
+bulk-size: 25
+concurrency: 25
+rate-limit: 150
+timeout: 10
+retries: 1
+
+update-check: false
+stats: true
+stats-interval: 60
+silent: false
+verbose: false
+
+http:
+  - name: cursor-plugin-marketplace
+    unsafe: false
+    redirect: false
+    max-redirects: 2

@@ -1,0 +1,99 @@
+id: exposure-codex-hooks-rules
+
+info:
+  name: OpenAI Codex - Hooks and Rules Exposure
+  author: cuongnm
+  severity: medium
+  description: |
+    Codex supports lifecycle hooks and execution policy rules:
+
+      Hooks: .codex/hooks.json and [hooks] table in
+      config.toml (project + user). Events: PreToolUse,
+      PostToolUse, PermissionRequest, PreCompact, PostCompact,
+      SessionStart, SubagentStart/Stop, Stop, etc.
+
+      Rules: rules/ directories next to active config layers,
+      e.g. ~/.codex/rules/default.rules and
+      .codex/rules/*.rules (Starlark, Python-like). Constrain
+      shell command execution.
+
+    When a working directory is served over HTTP, hooks and
+    rules are unauthenticated-readable.
+  impact: |
+    Disclosure of hook command mappings and rule policies.
+  remediation: |
+    Block `.codex/hooks.json`, `~/.codex/hooks.json`,
+    `.codex/rules/`, `~/.codex/rules/` at the web server.
+  reference:
+    - https://developers.openai.com/codex/concepts/customization
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N
+    cvss-score: 6.5
+    cwe-id: CWE-200
+  metadata:
+    verified: true
+    max-request: 8
+    vendor: openai
+    product: codex
+  tags: exposure,info-leak,codex,openai,hooks,rules,ai
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.codex/hooks.json"
+      - "{{BaseURL}}/.codex/rules/"
+      - "{{BaseURL}}/.codex/rules/default.rules"
+      - "{{BaseURL}}/AGENTS.md"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - "hooks"
+          - "rules"
+          - "PreToolUse"
+          - "PostToolUse"
+          - "codex"
+          - "allow"
+          - "deny"
+        condition: or
+        case-insensitive: true
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - '"hooks"\s*:\s*\['
+          - 'PreToolUse'
+          - 'PostToolUse'
+          - 'SessionStart'
+          - 'allow\s*\('
+          - 'deny\s*\('
+          - '(?i)Index of /.*hooks'
+          - '(?i)Directory listing for /.*hooks'
+
+      - type: dsl
+        dsl:
+          - '!regex("(?i)^\\s*<!doctype\\s+html", body) || regex("(?i)Index of", body) || regex("(?i)Directory listing", body)'
+
+    extractors:
+      - type: regex
+        name: hook_events
+        part: body
+        regex:
+          - '(PreToolUse|PostToolUse|SessionStart|SubagentStart|SubagentStop|Stop|PreCompact|PostCompact)'
+
+      - type: regex
+        name: file_inventory
+        part: body
+        regex:
+          - '>\s*([a-zA-Z0-9_./-]+\.(json|rules))\s*<'

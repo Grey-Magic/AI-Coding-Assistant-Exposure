@@ -1,0 +1,37 @@
+# ============================================================
+# Nuclei config: Claude Code CLI auxiliary data stores
+# What it covers: ~/.claude/history.jsonl, file-history/<hash>/
+#                 (pre-edit file snapshots), plans/, debug/,
+#                 stats-cache.json, paste-cache/, uploads/,
+#                 sessions/, tool-results/, usage-data/, tasks/.
+# Severity     : high (pre-edit snapshots frequently contain
+#                secrets that have been removed from the live
+#                source tree)
+# Use:
+#   nuclei -config claude/claude-cli-data-exposure.yaml -t claude/ \
+#          -u https://target.example.com
+# ============================================================
+
+template-directory: claude
+custom-templates-directory: claude
+
+tags: claude-history,claude-file-history,claude-plans,claude-debug,claude-tool-results
+
+severity: critical,high,medium,low,info
+bulk-size: 25
+concurrency: 25
+rate-limit: 150
+timeout: 10
+retries: 1
+
+update-check: false
+stats: true
+stats-interval: 60
+silent: false
+verbose: false
+
+http:
+  - name: claude-cli-data
+    unsafe: false
+    redirect: false
+    max-redirects: 2

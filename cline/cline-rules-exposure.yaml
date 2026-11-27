@@ -1,0 +1,36 @@
+# ============================================================
+# Nuclei config: Cline - .clinerules, .cline/rules, MCP settings,
+#                global rules, AGENTS.md
+# What it covers: project rule files (.clinerules, .cline/rules),
+#                 MCP server settings, cross-tool rule files
+#                 (.cursorrules, .windsurfrules, AGENTS.md), and
+#                 user-scope global rules + Cline data dir.
+# Severity     : high
+# Use:
+#   nuclei -config cline/cline-rules-exposure.yaml -t cline/ \
+#          -u https://target.example.com
+# ============================================================
+
+template-directory: cline
+custom-templates-directory: cline
+
+tags: cline,clinerules,ai,vscode
+
+severity: critical,high,medium,low,info
+bulk-size: 25
+concurrency: 25
+rate-limit: 150
+timeout: 10
+retries: 1
+
+update-check: false
+stats: true
+stats-interval: 60
+silent: false
+verbose: false
+
+http:
+  - name: cline-rules
+    unsafe: false
+    redirect: false
+    max-redirects: 2

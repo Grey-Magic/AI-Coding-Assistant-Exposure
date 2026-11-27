@@ -1,0 +1,35 @@
+# ============================================================
+# Nuclei config: Cursor IDE - .cursor/mcp.json + ~/.cursor/mcp.json
+# What it covers: MCP server configuration (project-scope and
+#                 user-scope), including env, args, headers, and
+#                 variable-interpolation patterns.
+# Severity     : critical (frequently contains live credentials
+#                in env blocks)
+# Use:
+#   nuclei -config cursor/cursor-mcp-config-exposure.yaml -t cursor/ \
+#          -u https://target.example.com
+# ============================================================
+
+template-directory: cursor
+custom-templates-directory: cursor
+
+tags: cursor,cursor-mcp,mcp,credentials,ai
+
+severity: critical,high,medium,low,info
+bulk-size: 25
+concurrency: 25
+rate-limit: 150
+timeout: 10
+retries: 1
+
+update-check: false
+stats: true
+stats-interval: 60
+silent: false
+verbose: false
+
+http:
+  - name: cursor-mcp-config
+    unsafe: false
+    redirect: false
+    max-redirects: 2

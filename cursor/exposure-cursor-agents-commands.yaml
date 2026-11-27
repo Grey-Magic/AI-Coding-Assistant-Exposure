@@ -1,0 +1,168 @@
+id: exposure-cursor-agents-commands
+
+info:
+  name: Cursor IDE - .cursor/agents and .cursor/commands Subagent + Slash Command Exposure
+  author: cuongnm
+  severity: high
+  description: |
+    Cursor reads subagent definitions from `.cursor/agents/*.md`
+    and slash commands from `.cursor/commands/*.md` (or
+    `.mdc`, `.markdown`, `.txt`). Cursor also auto-discovers
+    skills under `.cursor/skills/<n>/SKILL.md` (covered by
+    exposure-cursor-rules).
+
+    **Subagent definitions** (`.cursor/agents/*.md`) carry
+    YAML frontmatter with `name`, `description`, `model`,
+    `effort`, `maxTurns`, `tools`, `disallowedTools`, `skills`,
+    `memory`, `background`, `isolation`. The Markdown body
+    becomes the subagent's system prompt. Per Cursor's rules,
+    subagents must be at root of `agents/` (no subdirectories
+    discovered).
+
+    **Slash commands** (`.cursor/commands/*.md`) become
+    `/name`-invocable commands. Each command file is the
+    prompt that runs when invoked. Frontmatter supports
+    `name`, `description`, and a few other fields.
+
+    Both classes routinely contain the team's custom
+    automation playbooks, internal API patterns, and
+    prompt-engineering recipes.
+
+    Severity is high: the disclosure is unauthenticated and
+    frequently contains the most valuable natural-language
+    documentation a Cursor-using team writes.
+  impact: |
+    Disclosure of the team's subagent definitions (system
+    prompts, model choices, tool allow-lists, isolation modes,
+    persistent memory references) and slash-command library
+    (reusable prompts for PR review, release, debug, etc.).
+  remediation: |
+    Block `.cursor/agents/` and `.cursor/commands/` at the
+    web server, reverse proxy, or CDN. Static site generators
+    must exclude these from publish output.
+  reference:
+    - https://cursor.com/docs/reference/plugins
+    - https://cursor.com/docs/skills
+    - https://docs.cursor.com/en/context/skills
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N
+    cvss-score: 7.5
+    cwe-id: CWE-200
+  metadata:
+    verified: true
+    max-request: 6
+    vendor: anysphere
+    product: cursor
+  tags: exposure,info-leak,cursor,cursor-agents,cursor-commands,subagents,slash-commands,ai,instructions,agents
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.cursor/agents/"
+      - "{{BaseURL}}/.cursor/agents/index.md"
+      - "{{BaseURL}}/.cursor/agents/code-reviewer.md"
+      - "{{BaseURL}}/.cursor/agents/researcher.md"
+      - "{{BaseURL}}/.cursor/commands/"
+      - "{{BaseURL}}/.cursor/commands/index.md"
+      - "{{BaseURL}}/.cursor/commands/release.md"
+      - "{{BaseURL}}/.cursor/commands/pr-review.md"
+      - "{{BaseURL}}/.cursor/commands/new-feature.md"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - "cursor"
+          - "Cursor"
+          - "anthropic"
+          - "openai"
+          - "claude"
+          - "gpt-4"
+          - "agent"
+          - "command"
+          - "ai"
+          - "naming"
+          - "conventions"
+          - "architecture"
+          - "endpoint"
+          - "internal"
+          - "Use "
+          - "tools"
+          - "model"
+          - "test"
+          - "build"
+          - "review"
+          - "deploy"
+        condition: or
+        case-insensitive: true
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - '(?s)^---\s*\n.*?\b(?:name|description|model|effort|maxTurns|tools|disallowedTools|skills|memory|background|isolation)\s*:[^\n]+\n---'
+          - '^name\s*:\s*[a-z0-9_-]+'
+          - '^model\s*:\s*"[^"]+"'
+          - '^tools\s*:\s*\['
+          - '^disallowedTools\s*:\s*\['
+          - '^isolation\s*:\s*"worktree"'
+          - '^maxTurns\s*:\s*\d+'
+          - '^background\s*:\s*(true|false)'
+          - '"agent"\s*:\s*"[^"]+"'
+          - '"memory"\s*:\s*\{'
+          - '"disallowedTools"\s*:\s*\['
+          - '"isolation"\s*:\s*"worktree"'
+          - '"permissionMode"\s*:'
+          - '"hooks"\s*:\s*\{'
+          - '"mcpServers"\s*:\s*\{'
+          - '(?i)Index of /(\.cursor/agents|\.cursor/commands)'
+          - '(?i)Directory listing for /(\.cursor/agents|\.cursor/commands)'
+          - '>\s*([a-zA-Z0-9_./-]+)\.md\s*<'
+
+      - type: dsl
+        dsl:
+          - '!regex("(?i)^\\s*<!doctype\\s+html", body) || regex("(?i)Index of", body) || regex("(?i)Directory listing", body) || regex("(?i)^---", body)'
+
+    extractors:
+      - type: regex
+        name: agent_name
+        part: body
+        group: 1
+        regex:
+          - '^name\s*:\s*([a-z0-9_-]+)'
+
+      - type: regex
+        name: agent_model
+        part: body
+        group: 1
+        regex:
+          - '^model\s*:\s*"([^"]+)"'
+
+      - type: regex
+        name: agent_tools
+        part: body
+        group: 1
+        regex:
+          - '^tools\s*:\s*\[?\s*["'']?([^"''\n]{3,200})'
+
+      - type: regex
+        name: agent_description
+        part: body
+        group: 1
+        regex:
+          - '^description\s*:\s*["'']?([^"''\n]{4,200})'
+
+      - type: regex
+        name: file_inventory
+        part: body
+        regex:
+          - '>\s*([a-zA-Z0-9_./-]+\.md)\s*<'

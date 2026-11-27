@@ -1,0 +1,137 @@
+id: exposure-claude-json-config
+
+info:
+  name: Claude Code - ~/.claude.json Global Config (OAuth, MCP Servers, Project State)
+  author: cuongnm
+  severity: critical
+  description: |
+    Claude Code maintains a fifth settings file, `~/.claude.json`,
+    at the user's home directory (project root on a misconfigured
+    web server, on a cloud-hosted notebook, or on any deployment
+    where the home directory is reachable). Per the official Claude
+    Code settings docs:
+
+      "It holds your sign-in session, MCP server configurations,
+      per-project state such as trust decisions, and the global
+      config keys that `/config` writes for you."
+
+    Disclosing this file gives an attacker:
+
+      - The user's OAuth session token / API credentials, plus any
+        `apiKeyHelper` references
+      - The full inventory of user-scope and local-scope MCP
+        servers (incl. command-line args and environment-variable
+        bindings) which can include hardcoded URLs and credentials
+      - The list of `claudeMdExcludes` / trust decisions /
+        per-project state, mapping the user's recent project
+        paths to internal directories
+      - The `numStarters`, `autoUpdater`, theme/UI state
+
+    Severity is critical because the file is plaintext and
+    contains live credentials, not just metadata.
+  impact: |
+    Credential theft (OAuth token, API keys via apiKeyHelper,
+    embedded MCP server credentials), full inventory of
+    configured MCP servers (which frequently include internal
+    HTTP endpoints and auth tokens), and recon into the user's
+    recent project paths and trust decisions.
+  remediation: |
+    Block `~/.claude.json`, `.claude.json`, `claude.json` at the
+    web server. Never serve a home directory over HTTP. Encrypt
+    OAuth session material at rest where the platform allows it.
+  reference:
+    - https://code.claude.com/docs/en/configuration
+    - https://code.claude.com/docs/en/settings
+    - https://code.claude.com/docs/en/claude-directory
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N
+    cvss-score: 9.1
+    cwe-id: CWE-200
+  metadata:
+    verified: true
+    max-request: 6
+    vendor: anthropic
+    product: claude-code
+    shodan-query: http.title:"~/.claude.json"
+  tags: exposure,info-leak,claude,claude-code,claude-json,oauth,credentials,mcp,anthropic,ai
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.claude.json"
+      - "{{BaseURL}}/claude.json"
+      - "{{BaseURL}}/~/.claude.json"
+      - "{{BaseURL}}/.claude/.claude.json"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: content_type
+        words:
+          - "application/json"
+          - "text/json"
+          - "text/plain"
+          - "application/octet-stream"
+        condition: or
+        case-insensitive: true
+
+      - type: dsl
+        dsl:
+          - 'contains_any(body, "\"oauthAccount\"", "\"hasCompletedOnboarding\"", "\"numStarters\"", "\"autoUpdaterStatus\"", "\"userID\"", "\"mcpServers\"", "\"apiKeyHelper\"", "\"projects\"", "\"trustAcceptedDirs\"", "\"claudeMdExcludes\"", "\"lastReleaseNotesSeen\"")'
+
+      - type: dsl
+        dsl:
+          - '!regex("(?i)^\\s*<!doctype\\s+html", body)'
+
+      - type: dsl
+        dsl:
+          - 'len(body) >= 100'
+
+    extractors:
+      - type: regex
+        name: user_id
+        part: body
+        group: 1
+        regex:
+          - '"userID"\s*:\s*"([^"]{1,200})"'
+
+      - type: regex
+        name: oauth_account
+        part: body
+        group: 1
+        regex:
+          - '"oauthAccount"\s*:\s*\{[^}]*"accountUuid"\s*:\s*"([^"]{1,200})"'
+
+      - type: regex
+        name: mcp_servers
+        part: body
+        group: 1
+        regex:
+          - '"mcpServers"\s*:\s*\{[^}]*"([A-Za-z0-9_-]+)"\s*:'
+
+      - type: regex
+        name: api_key_helper
+        part: body
+        group: 1
+        regex:
+          - '"apiKeyHelper"\s*:\s*"([^"]{1,200})"'
+
+      - type: regex
+        name: project_paths
+        part: body
+        regex:
+          - '"projects"\s*:\s*\{\s*"([^"]{1,200})"\s*:'
+
+      - type: regex
+        name: trust_dirs
+        part: body
+        regex:
+          - '"trustAcceptedDirs"\s*:\s*\{\s*"([^"]{1,200})"\s*:'

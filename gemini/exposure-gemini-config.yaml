@@ -1,0 +1,153 @@
+id: exposure-gemini-config
+
+info:
+  name: Gemini CLI - System Prompt + Memory + Config Files Exposure
+  author: cuongnm
+  severity: medium
+  description: |
+    Gemini CLI reads several markdown files that can contain
+    internal architecture, coding standards, and the user's
+    intent. `GEMINI.md` (project root) is loaded into every
+    session's system prompt. `.gemini/system.md` completely
+    replaces the built-in system prompt.
+
+    `~/.gemini/GEMINI.md` and `~/.gemini/memory.md` are
+    global user-scope files loaded into every session.
+    Agent-written memories at `.gemini/memory.md` may
+    contain discovered secrets and internal details.
+  impact: |
+    Disclosure of internal architecture, coding standards,
+    security rules, and agent-discovered information. The
+    system prompt override file reveals the exact instructions
+    governing the AI agent's behavior.
+  remediation: |
+    Block `.gemini/system.md` and `GEMINI.md` at the web
+    server if they contain sensitive information. Review
+    agent-written memory files for leaked credentials.
+  reference:
+    - https://github.com/google-gemini/gemini-cli
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N
+    cvss-score: 5.3
+    cwe-id: CWE-200
+  metadata:
+    verified: true
+    max-request: 10
+    vendor: google
+    product: gemini-cli
+  tags: exposure,info-leak,gemini,system-prompt,memory,config,GEMINI.md,ai
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/GEMINI.md"
+      - "{{BaseURL}}/.gemini/system.md"
+      - "{{BaseURL}}/.gemini/memory.md"
+      - "{{BaseURL}}/.gemini/GEMINI.md"
+      - "{{BaseURL}}/CONTEXT.md"
+      - "{{BaseURL}}/AGENTS.md"
+      - "{{BaseURL}}/.geminiignore"
+      - "{{BaseURL}}/.gemini/settings.json"
+      - "{{BaseURL}}/.gemini/commands/"
+      - "{{BaseURL}}/.gemini/commands/release.toml"
+      - "{{BaseURL}}/.gemini/sandbox.Dockerfile"
+      - "{{BaseURL}}/.gemini/sandbox-macos-custom.sb"
+      - "{{BaseURL}}/.gemini/"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - "gemini"
+          - "Gemini"
+          - "system"
+          - "prompt"
+          - "instruction"
+          - "context"
+          - "memory"
+          - "rules"
+          - "architecture"
+          - "internal"
+          - "api"
+          - "endpoint"
+          - "coding"
+          - "standards"
+          - "ignore"
+          - "sandbox"
+          - "dockerfile"
+        condition: or
+        case-insensitive: true
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - '(?i)you\s+are\s+an?\s+(AI|assistant|helpful)'
+          - '(?i)system\s*prompt'
+          - '(?i)instructions?\s*:'
+          - '(?i)rules?\s*:'
+          - '(?i)architecture\s*:'
+          - '(?i)internal\s+(api|endpoint|service)'
+          - '(?i)https?://[a-z0-9._-]+\.internal\.[a-z]+'
+          - '(?i)coding\s+standards?'
+          - '(?i)naming\s+conventions?'
+          - '(?i)use\s+(snake_case|camelCase|kebab-case)'
+          - '(?i)database\s+schema'
+          - '(?i)auth\s+flow'
+          - '(?i)FROM\s+'
+          - '(?i)RUN\s+'
+          - '(?i)COPY\s+'
+          - '(?i)CMD\s+'
+          - '(?i)ENTRYPOINT'
+          - 'node_modules/'
+          - 'dist/'
+          - '\.env'
+          - '\.git'
+          - '(?i)Index of /(\.gemini|GEMINI|CONTEXT|AGENTS)'
+          - '(?i)Directory listing for /(\.gemini|GEMINI|CONTEXT|AGENTS)'
+          - '>\s*GEMINI\.md\s*<'
+          - '>\s*system\.md\s*<'
+          - '>\s*memory\.md\s*<'
+          - '>\s*CONTEXT\.md\s*<'
+          - '>\s*AGENTS\.md\s*<'
+
+      - type: dsl
+        dsl:
+          - 'regex("(?i)^\\s*<!doctype\\s+html", body) || regex("(?i)Index of", body) || regex("(?i)Directory listing", body) || regex("(?i)^---", body) || regex("(?i)^#", body)'
+
+    extractors:
+      - type: regex
+        name: internal_urls
+        part: body
+        group: 1
+        regex:
+          - '(https?://[a-zA-Z0-9._-]+(?:internal|staging|dev|prod|corp)[a-zA-Z0-9._/-]*)'
+
+      - type: regex
+        name: api_endpoints
+        part: body
+        group: 1
+        regex:
+          - '(https?://[a-zA-Z0-9._/-]+/(api|v1|v2|graphql|rest)[a-zA-Z0-9._/-]*)'
+
+      - type: regex
+        name: secrets_in_context
+        part: body
+        group: 1
+        regex:
+          - '(sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{20,}|ghp_[A-Za-z0-9]{20,}|gho_[A-Za-z0-9]{20,})'
+
+      - type: regex
+        name: file_inventory
+        part: body
+        regex:
+          - '>\s*([a-zA-Z0-9_./-]+)\s*<'

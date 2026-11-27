@@ -1,0 +1,118 @@
+id: exposure-codex-skills
+
+info:
+  name: OpenAI Codex - .agents/skills and ~/.agents/skills Skill Exposure
+  author: cuongnm
+  severity: medium
+  description: |
+    Codex supports the Agent Skills open standard (SKILL.md).
+    Skills are reusable workflows: a directory with SKILL.md
+    plus optional scripts, references, assets, and openai.yaml.
+
+    Discovery (4 scopes, priority order):
+
+      1. System: bundled with Codex
+      2. Admin: /etc/codex/skills
+      3. User: $HOME/.agents/skills
+      4. Repo: .agents/skills in every directory from cwd up
+         to repo root (if two share name, both appear)
+
+    Codex also reads deprecated ~/.codex/skills and project
+    .codex/skills for backward compatibility.
+
+    Each skill has name+description frontmatter, optional
+    metadata, and progressive disclosure (name+description
+    eagerly, SKILL.md lazily, scripts/references on demand).
+
+    When a working directory is served over HTTP, every
+    SKILL.md in the chain is unauthenticated-readable.
+  impact: |
+    Disclosure of the team's skill library (workflow names,
+    descriptions, scripts, references, assets, and the
+    openai.yaml UI metadata).
+  remediation: |
+    Block `.agents/skills/`, `~/.agents/skills/`,
+    `/etc/codex/skills/`, `.codex/skills/` at the web
+    server, reverse proxy, or CDN.
+  reference:
+    - https://developers.openai.com/codex/skills
+    - https://github.com/openai/codex/blob/main/codex-rs/skills/src/assets/samples/skill-creator/SKILL.md
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N
+    cvss-score: 6.5
+    cwe-id: CWE-200
+  metadata:
+    verified: true
+    max-request: 12
+    vendor: openai
+    product: codex
+  tags: exposure,info-leak,codex,openai,skills,SKILL-md,ai
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.agents/skills/"
+      - "{{BaseURL}}/.agents/skills/code-review/SKILL.md"
+      - "{{BaseURL}}/.agents/skills/deploy/SKILL.md"
+      - "{{BaseURL}}/.codex/skills/code-review/SKILL.md"
+      - "{{BaseURL}}/.claude/skills/"
+      - "{{BaseURL}}/.claude/skills/code-review/SKILL.md"
+      - "{{BaseURL}}/AGENTS.md"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - "SKILL.md"
+          - "skill"
+          - "Skill"
+          - "description"
+          - "name"
+          - "codex"
+          - "agent"
+        condition: or
+        case-insensitive: true
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - 'name\s*:\s*[a-z0-9_-]+'
+          - 'description\s*:\s*.+'
+          - 'SKILL\.md'
+          - '(?i)Index of /.*skills'
+          - '(?i)Directory listing for /.*skills'
+
+      - type: dsl
+        dsl:
+          - '!regex("(?i)^\\s*<!doctype\\s+html", body) || regex("(?i)Index of", body) || regex("(?i)Directory listing", body)'
+
+    extractors:
+      - type: regex
+        name: skill_name
+        part: body
+        group: 1
+        regex:
+          - 'name\s*:\s*([a-z0-9_-]+)'
+
+      - type: regex
+        name: skill_description
+        part: body
+        group: 1
+        regex:
+          - 'description\s*:\s*(.+)'
+
+      - type: regex
+        name: file_inventory
+        part: body
+        regex:
+          - '>\s*([a-zA-Z0-9_./-]+SKILL\.md)\s*<'

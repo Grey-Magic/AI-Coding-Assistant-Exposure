@@ -1,0 +1,170 @@
+id: exposure-claude-transcripts-memory
+
+info:
+  name: Claude Code - Session Transcripts (.jsonl) and Auto-Memory Files
+  author: cuongnm
+  severity: critical
+  description: |
+    Claude Code writes every session as a plaintext JSON Lines
+    transcript at:
+
+      ~/.claude/projects/<encoded-project>/<session-id>.jsonl
+      ~/.claude/projects/<encoded-project>/<session-id>/
+        subagents/agent-<id>.jsonl
+      ~/.claude/projects/<encoded-project>/<session-id>/
+        tool-results/
+
+    The `<encoded-project>` is the absolute working directory
+    path with non-alphanumeric characters replaced by `-`, e.g.
+    `/Users/alice/proj` -> `-Users-alice-proj`. Per Claude Code's
+    own data-handling warning:
+
+      "Transcripts and history are not encrypted at rest. OS file
+       permissions are the only protection. If a tool reads a .env
+       file or a command prints a credential, that value is
+       written to projects/<encoded>/<sid>.jsonl."
+
+    In addition, the auto-memory layer lives at
+    `~/.claude/projects/<encoded>/memory/MEMORY.md` (index,
+    first 200 lines loaded into every session) plus one
+    topic file per memory (architecture.md, debugging.md, etc.).
+    The `history.jsonl` file at `~/.claude/` records every
+    prompt typed by the user with timestamp and project path,
+    used for up-arrow recall.
+
+    All of these are plaintext, recoverable with curl when a
+    web server serves the home directory (a common dev-server
+    mistake: `python3 -m http.server` from `$HOME`, a cloud
+    notebook's auto-served `~`, or a misconfigured
+    `root`-anchored container volume).
+
+    Severity is critical: a single .jsonl typically contains
+    full command outputs, .env contents, pasted secrets,
+    and the full chat history including any credentials
+    surfaced through tool calls.
+  impact: |
+    Plaintext credential disclosure (.env reads, command
+    output of `cat secrets`, hardcoded tokens in code
+    pastebacks), full conversation history including any
+    prompt that contained sensitive data, project path
+    recon (every project the user has worked on), and the
+    auto-memory knowledge base which often contains
+    architecture, endpoints, and internal conventions.
+  remediation: |
+    Never serve the home directory over HTTP. Block the
+    `~/.claude/` tree at the web server, reverse proxy, or
+    container. Use `CLAUDE_CONFIG_DIR` to relocate the
+    directory off any web-reachable path. Apply restrictive
+    `cleanupPeriodDays` and audit tool calls that read
+    credential-bearing files.
+  reference:
+    - https://code.claude.com/docs/en/sessions
+    - https://code.claude.com/docs/en/memory
+    - https://code.claude.com/docs/en/claude-directory
+    - https://promptconduit.dev/blog/claude-code-transcripts-location
+    - https://github.com/anthropics/claude-code/issues/33665
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N
+    cvss-score: 9.1
+    cwe-id: CWE-200
+  metadata:
+    verified: true
+    max-request: 12
+    vendor: anthropic
+    product: claude-code
+    shodan-query: http.html:"~/.claude/projects"
+  tags: exposure,info-leak,claude,claude-code,claude-transcripts,claude-memory,jsonl,credentials,anthropic,ai
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.claude/projects/"
+      - "{{BaseURL}}/.claude/history.jsonl"
+      - "{{BaseURL}}/.claude/projects/index.json"
+      - "{{BaseURL}}/.claude/projects/-var-www-html/"
+      - "{{BaseURL}}/.claude/projects/-var-www-html/sessions/"
+      - "{{BaseURL}}/.claude/projects/-root/.jsonl"
+      - "{{BaseURL}}/.claude/projects/-root/sessions/"
+      - "{{BaseURL}}/.claude/projects/-root/memory/MEMORY.md"
+      - "{{BaseURL}}/.claude/projects/-root/memory/"
+      - "{{BaseURL}}/.claude/projects/-home-user-proj/memory/MEMORY.md"
+      - "{{BaseURL}}/.claude/projects/-Users-user-proj/memory/MEMORY.md"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - "\"type\""
+          - "\"message\""
+          - "\"role\""
+          - "\"sessionId\""
+          - "\"cwd\""
+          - "\"MEMORY.md\""
+          - "\"user\""
+          - "\"assistant\""
+          - "\"toolUseResult\""
+          - "\"isMeta\""
+          - "\"uuid\""
+          - "Index of"
+          - "Directory listing"
+        condition: or
+        case-insensitive: true
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - '"type"\s*:\s*"(user|assistant|system|tool_use|tool_result)"'
+          - '"sessionId"\s*:\s*"[0-9a-f-]{8,}"'
+          - '"cwd"\s*:\s*"/[^\"]+"'
+          - '(?i)Index of /\.claude/projects'
+          - '(?i)Directory listing for /\.claude/projects'
+          - '"isMeta"\s*:\s*(true|false)'
+          - '"toolUseResult"\s*:\s*\{'
+
+      - type: dsl
+        dsl:
+          - '!regex("(?i)^\\s*<!doctype\\s+html\\b", body) || regex("(?i)Index of", body) || regex("(?i)Directory listing", body) || regex("(?i)MEMORY\\.md", body)'
+
+    extractors:
+      - type: regex
+        name: cwd
+        part: body
+        group: 1
+        regex:
+          - '"cwd"\s*:\s*"([^"]{1,200})"'
+
+      - type: regex
+        name: session_id
+        part: body
+        group: 1
+        regex:
+          - '"sessionId"\s*:\s*"([0-9a-f-]{8,})"'
+
+      - type: regex
+        name: project_path
+        part: body
+        regex:
+          - '"project"\s*:\s*"([^"]{1,200})"'
+
+      - type: regex
+        name: memory_files
+        part: body
+        regex:
+          - '>\s*([a-zA-Z0-9_./-]+\.md)\s*<'
+
+      - type: regex
+        name: credentials
+        part: body
+        group: 1
+        regex:
+          - '(?i)(sk-ant-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9_-]{20,}|AKIA[A-Z0-9]{16}|ghp_[A-Za-z0-9]{30,}|xox[baprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{30,}|ANTHROPIC_API_KEY|OPENAI_API_KEY|aws_secret_access_key|Bearer\s+[A-Za-z0-9._-]{20,})'

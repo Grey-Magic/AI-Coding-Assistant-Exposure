@@ -1,0 +1,23 @@
+# Nuclei config for Cline cline-mcp exposure templates
+# Usage: nuclei -config cline/cline-mcp-exposure.yaml -u http://target
+
+templates:
+  - cline/exposure-cline-mcp.yaml
+
+# Tags to include (comma-separated)
+# tags: "exposure,cline-mcp"
+
+# Rate limit (requests per second)
+rate-limit: 10
+
+# Disable update check
+duc: true
+
+# No color
+nc: true
+
+# Verbose
+# verbose: true
+
+# Enable/disable color output
+# no-color: false

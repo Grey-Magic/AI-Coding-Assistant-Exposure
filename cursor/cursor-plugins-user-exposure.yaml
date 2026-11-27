@@ -1,0 +1,36 @@
+# ============================================================
+# Nuclei config: Cursor IDE - User-Scope Plugin Cache
+# What it covers: ~/.cursor/plugins/known_marketplaces.json,
+#                 ~/.cursor/plugins/installed/<plugin>/,
+#                 ~/.cursor/plugins/marketplaces/,
+#                 ~/.cursor/plugins/cache/,
+#                 ~/.cursor/plugins/local/.
+# Severity     : medium
+# Use:
+#   nuclei -config cursor/cursor-plugins-user-exposure.yaml -t cursor/ \
+#          -u https://target.example.com
+# ============================================================
+
+template-directory: cursor
+custom-templates-directory: cursor
+
+tags: cursor,cursor-plugins-user,marketplace,installed,cache,ai
+
+severity: critical,high,medium,low,info
+bulk-size: 25
+concurrency: 25
+rate-limit: 150
+timeout: 10
+retries: 1
+
+update-check: false
+stats: true
+stats-interval: 60
+silent: false
+verbose: false
+
+http:
+  - name: cursor-plugins-user
+    unsafe: false
+    redirect: false
+    max-redirects: 2

@@ -1,0 +1,138 @@
+id: exposure-gemini-system
+
+info:
+  name: Gemini CLI - System-Level Config + Temp Files Exposure
+  author: cuongnm
+  severity: medium
+  description: |
+    Gemini CLI creates system-level configuration files at
+    `/etc/gemini-cli/` (Linux), `C:\ProgramData\gemini-cli\`
+    (Windows), and `/Library/Application Support/GeminiCli/`
+    (macOS). These contain enterprise policies, system
+    defaults, and settings overrides.
+
+    Temporary IDE files at `/tmp/gemini/` may expose the
+    IDE companion server port and process information.
+  impact: |
+    Disclosure of enterprise security policies, system
+    defaults, and IDE integration details. Enables
+    understanding of the organization's AI tooling
+    configuration and potential policy bypass.
+  remediation: |
+    Block system-level gemini-cli directories at the web
+    server. Restrict `/tmp/gemini/` access.
+  reference:
+    - https://github.com/google-gemini/gemini-cli
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N
+    cvss-score: 5.3
+    cwe-id: CWE-200
+  metadata:
+    verified: true
+    max-request: 8
+    vendor: google
+    product: gemini-cli
+  tags: exposure,info-leak,gemini,system,config,policies,temp,ide,enterprise,ai
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/etc/gemini-cli/settings.json"
+      - "{{BaseURL}}/etc/gemini-cli/system-defaults.json"
+      - "{{BaseURL}}/etc/gemini-cli/policies/"
+      - "{{BaseURL}}/Library/Application%20Support/GeminiCli/settings.json"
+      - "{{BaseURL}}/Library/Application%20Support/GeminiCli/system-defaults.json"
+      - "{{BaseURL}}/Library/Application%20Support/GeminiCli/policies/"
+      - "{{BaseURL}}/tmp/gemini/"
+      - "{{BaseURL}}/tmp/gemini/ide/"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - "gemini"
+          - "settings"
+          - "policies"
+          - "restrictions"
+          - "sandbox"
+          - "telemetry"
+          - "model"
+          - "system-defaults"
+          - "enterprise"
+          - "admin"
+          - "override"
+          - "ide"
+          - "server"
+          - "port"
+          - "pid"
+        condition: or
+        case-insensitive: true
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - '"mcpServers"\s*:\s*\{'
+          - '"sandboxEnabled"\s*:\s*(true|false)'
+          - '"autoAccept"\s*:\s*(true|false)'
+          - '"telemetry"\s*:\s*\{'
+          - '"restrictions"\s*:\s*\['
+          - '"allowedCommands"\s*:\s*\['
+          - '"blockedCommands"\s*:\s*\['
+          - '"model"\s*:\s*"(gemini-[a-z0-9.-]+)"'
+          - '"maxTokens"\s*:\s*\d+'
+          - '"temperature"\s*:\s*[0-9.]+'
+          - '"systemDefaults"\s*:\s*\{'
+          - '"policies"\s*:\s*\{'
+          - '"enterprise"\s*:\s*\{'
+          - '"admin"\s*:\s*(true|false)'
+          - '"port"\s*:\s*\d+'
+          - '"pid"\s*:\s*\d+'
+          - '"ppid"\s*:\s*\d+'
+          - 'gemini-ide-server'
+          - '(?i)Index of /(etc/gemini-cli|Library/Application Support/GeminiCli|tmp/gemini)'
+          - '(?i)Directory listing for /(etc/gemini-cli|Library/Application Support/GeminiCli|tmp/gemini)'
+          - '>\s*settings\.json\s*<'
+          - '>\s*system-defaults\.json\s*<'
+          - '>\s*([a-zA-Z0-9_-]+)\.toml\s*<'
+
+      - type: dsl
+        dsl:
+          - 'regex("(?i)^\\s*<!doctype\\s+html", body) || regex("(?i)Index of", body) || regex("(?i)Directory listing", body) || regex("(?i)^\\{", body) || regex("(?i)^\\[", body)'
+
+    extractors:
+      - type: regex
+        name: policy_names
+        part: body
+        group: 1
+        regex:
+          - '"(restrictions|allowedCommands|blockedCommands)"\s*:\s*\[([^\]]+)\]'
+
+      - type: regex
+        name: model_config
+        part: body
+        group: 1
+        regex:
+          - '"model"\s*:\s*"(gemini-[a-z0-9.-]+)"'
+
+      - type: regex
+        name: telemetry_config
+        part: body
+        group: 1
+        regex:
+          - '"(telemetry|otel|analytics)"\s*:\s*\{([^}]+)\}'
+
+      - type: regex
+        name: file_inventory
+        part: body
+        regex:
+          - '>\s*([a-zA-Z0-9_./-]+)\s*<'

@@ -1,0 +1,36 @@
+# ============================================================
+# Nuclei config: Cursor IDE - ALL exposure templates
+# What it covers: every Cursor surface — rules, plugin/marketplace,
+#                 agents/commands, hooks, MCP, state.vscdb, CLI
+#                 data, CLI configs (worktrees/sandbox/permissions
+#                 /settings), user-scope plugins, user-scope
+#                 skills/subagents/commands/rules + cross-tool
+#                 skill discovery.
+# Use:
+#   nuclei -config cursor/cursor-exposure-all.yaml -t cursor/ \
+#          -u https://target.example.com
+# ============================================================
+
+template-directory: cursor
+custom-templates-directory: cursor
+
+tags: cursor,cursor-rules,cursor-plugin,marketplace,cursor-agents,cursor-commands,cursor-hooks,cursor-mcp,sqlite,state-vscdb,cli-data,chat-history,cursor-worktrees,cursor-sandbox,cursor-permissions,cursor-settings,cursor-plugins-user,cursor-userscope,user-scope,skills,subagents,rules,claude,codex,ai,automations,security-policy
+
+severity: critical,high,medium,low,info
+bulk-size: 25
+concurrency: 25
+rate-limit: 150
+timeout: 10
+retries: 1
+
+update-check: false
+stats: true
+stats-interval: 60
+silent: false
+verbose: false
+
+http:
+  - name: cursor-all
+    unsafe: false
+    redirect: false
+    max-redirects: 2

@@ -1,0 +1,256 @@
+id: exposure-cursor-cli-configs
+
+info:
+  name: Cursor IDE - CLI Config Files (worktrees.json, sandbox.json, permissions.json, settings.json)
+  author: cuongnm
+  severity: high
+  description: |
+    Cursor reads several CLI configuration files that the
+    user/team can place at project-scope or user-scope. These
+    are the **Cursor 3.0+** additions and are the most
+    frequently missed surface in audits.
+
+      1. **`.cursor/worktrees.json`** (project-scope, Cursor
+         3.0+) — configures how new git worktrees are set up
+         for agent runs. Supports three keys:
+         `setup-worktree-unix`, `setup-worktree-windows`, and
+         `setup-worktree` (generic fallback). Each accepts an
+         array of shell commands or a string path to a script.
+         Frequently contains dependency-installation commands
+         that reveal the team's tech stack.
+
+      2. **`.cursor/sandbox.json`** (project-scope, Cursor
+         3.0+) — sandbox network-access policy. Defines
+         `network.allowedDomains` / `network.deniedDomains`
+         and `filesystem.allowedPaths` /
+         `filesystem.deniedPaths` for the agent's sandbox.
+         Disclosing this reveals the team's trusted internal
+         domains and intentionally-blocked hosts.
+
+      3. **`~/.cursor/sandbox.json`** (user-scope) — same
+         schema as the project-scope file, applies to all
+         workspaces on this machine.
+
+      4. **`.cursor/permissions.json`** (project-scope, Cursor
+         3.0+) — terminal/MCP allowlist (the "permissions"
+         key of the v2.0+ permissions system). The Cursor CLI
+         reads the same file as the IDE.
+
+      5. **`~/.cursor/settings.json`** (user-scope) — Cursor
+         3.0+ main user settings file. Contains the
+         `enabled_plugins` array (list of marketplace plugins
+         the user has installed), `cursor.worktreeCleanupIntervalHours`,
+         `cursor.worktreeMaxCount`, `claudeMdExcludes`, the
+         configured auto-memory settings, agent-related
+         preferences, and per-feature toggles.
+
+    Severity is high: worktrees.json reveals the team's
+    setup script (which commonly installs from a private
+    registry or pulls internal repos); sandbox.json
+    enumerates the team's network allowlist (frequently a
+    private package registry or API host); permissions.json
+    enumerates allowlisted commands (security policy
+    fingerprint); and `~/.cursor/settings.json` with
+    `enabled_plugins` reveals the user's full plugin stack.
+
+    No CVE coverage required — these are configuration files
+    that the team controls.
+  impact: |
+    Disclosure of the team's worktree setup script (often
+    pulling from private registries), the network allowlist
+    for the agent's sandbox (frequently including internal
+    services), the terminal/MCP command allowlist, and the
+    user's full plugin stack (marketplaces + installed
+    plugins + versions).
+  remediation: |
+    Block `.cursor/worktrees.json`, `.cursor/sandbox.json`,
+    `.cursor/permissions.json`, `~/.cursor/sandbox.json`,
+    `~/.cursor/settings.json` at the web server or reverse
+    proxy. Use `${env:NAME}` interpolation for any internal
+    registry URLs or domains in worktrees.json scripts.
+  reference:
+    - https://cursor.com/docs/configuration/worktrees
+    - https://cursor.com/docs/cli/changelog
+    - https://cursor.com/docs/configuration
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N
+    cvss-score: 7.5
+    cwe-id: CWE-200
+  metadata:
+    verified: true
+    max-request: 8
+    vendor: anysphere
+    product: cursor
+  tags: exposure,info-leak,cursor,worktrees,sandbox,permissions,settings,ai,plugins,security-policy,automations
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.cursor/worktrees.json"
+      - "{{BaseURL}}/.cursor/sandbox.json"
+      - "{{BaseURL}}/.cursor/permissions.json"
+      - "{{BaseURL}}/.cursor/sandbox.yaml"
+      - "{{BaseURL}}/.cursor/permissions.yaml"
+      - "{{BaseURL}}/.cursor/permissions.yml"
+      - "{{BaseURL}}/sandbox.json"
+      - "{{BaseURL}}/permissions.json"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - "setup-worktree"
+          - "setup-worktree-unix"
+          - "setup-worktree-windows"
+          - "allowedDomains"
+          - "deniedDomains"
+          - "allowedPaths"
+          - "deniedPaths"
+          - "allow"
+          - "deny"
+          - "ask"
+          - "enabled_plugins"
+          - "worktreeCleanupIntervalHours"
+          - "worktreeMaxCount"
+          - "claudeMdExcludes"
+          - "autoMemoryEnabled"
+          - "command"
+          - "network"
+          - "filesystem"
+        condition: or
+        case-insensitive: true
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - '"setup-worktree"\s*:\s*"[^"]+"'
+          - '"setup-worktree"\s*:\s*\['
+          - '"setup-worktree-unix"\s*:\s*"[^"]+"'
+          - '"setup-worktree-unix"\s*:\s*\['
+          - '"setup-worktree-windows"\s*:\s*"[^"]+"'
+          - '"setup-worktree-windows"\s*:\s*\['
+          - '"allowedDomains"\s*:\s*\['
+          - '"deniedDomains"\s*:\s*\['
+          - '"allowedPaths"\s*:\s*\['
+          - '"deniedPaths"\s*:\s*\['
+          - '"enabled_plugins"\s*:\s*\{'
+          - '"enabled_plugins"\s*:\s*\['
+          - '"worktreeCleanupIntervalHours"\s*:\s*\d+'
+          - '"worktreeMaxCount"\s*:\s*\d+'
+          - '"claudeMdExcludes"\s*:\s*\['
+          - '"autoMemoryEnabled"\s*:\s*(true|false)'
+          - '"network"\s*:\s*\{'
+          - '"filesystem"\s*:\s*\{'
+          - '"mcpServers"\s*:\s*\{'
+          - '"permissions"\s*:\s*\{'
+          - '"tools"\s*:\s*\['
+          - '"sandbox"\s*:\s*\{'
+          - '"AGENT_CLI_CREDENTIAL_STORE"\s*:'
+          - '"cursor.worktreeMaxCount"\s*:'
+          - '"cursor.worktreeCleanupIntervalHours"\s*:'
+          - '"plugin"\s*:\s*"[^"]+"'
+          - 'https?://[a-z0-9_.-]+\.internal\.'
+          - 'https?://[a-z0-9_.-]+\.local'
+          - 'npm install[^"\n]{0,200}@internal/'
+          - 'pip install[^"\n]{0,200}'
+          - 'curl\s+http[s]?://localhost'
+          - 'git clone\s+http[s]?://[^"\s]+'
+          - '"skills"\s*:\s*\['
+          - '"agents"\s*:\s*\['
+          - '"hooks"\s*:\s*\{'
+          - '"rules"\s*:\s*\['
+          - '"commands"\s*:\s*\['
+          - '"primaryColor"\s*:\s*"#'
+          - '"mcp"\s*:\s*"[^"]+"'
+          - '"\$env:[A-Z_][A-Z0-9_]+"'
+          - '"\$workspaceFolder[^"]*"'
+
+      - type: dsl
+        dsl:
+          - '!regex("(?i)^\\s*<!doctype\\s+html", body) || regex("(?i)^\\{", body) || regex("(?i)^---", body)'
+
+    extractors:
+      - type: regex
+        name: setup_worktree
+        part: body
+        group: 1
+        regex:
+          - '"setup-worktree"\s*:\s*"([^"]+)"'
+          - '"setup-worktree-unix"\s*:\s*"([^"]+)"'
+          - '"setup-worktree-windows"\s*:\s*"([^"]+)"'
+
+      - type: regex
+        name: allowed_domains
+        part: body
+        regex:
+          - '"allowedDomains"\s*:\s*\[[^\]]*\]'
+
+      - type: regex
+        name: denied_domains
+        part: body
+        regex:
+          - '"deniedDomains"\s*:\s*\[[^\]]*\]'
+
+      - type: regex
+        name: enabled_plugins
+        part: body
+        group: 1
+        regex:
+          - '"enabled_plugins"\s*:\s*\{[^}]*"([a-z0-9_-]+)"\s*:'
+
+      - type: regex
+        name: allowed_paths
+        part: body
+        regex:
+          - '"allowedPaths"\s*:\s*\[[^\]]*\]'
+
+      - type: regex
+        name: denied_paths
+        part: body
+        regex:
+          - '"deniedPaths"\s*:\s*\[[^\]]*\]'
+
+      - type: regex
+        name: worktree_max_count
+        part: body
+        group: 1
+        regex:
+          - '"worktreeMaxCount"\s*:\s*(\d+)'
+
+      - type: regex
+        name: worktree_cleanup_hours
+        part: body
+        group: 1
+        regex:
+          - '"worktreeCleanupIntervalHours"\s*:\s*(\d+)'
+
+      - type: regex
+        name: claude_md_excludes
+        part: body
+        regex:
+          - '"claudeMdExcludes"\s*:\s*\[[^\]]*\]'
+
+      - type: regex
+        name: internal_urls
+        part: body
+        regex:
+          - 'https?://[a-z0-9_.-]+\.internal\.[a-z]{2,}[^"\s]*'
+          - 'https?://[a-z0-9_.-]+\.local[^"\s]*'
+          - 'https?://localhost[^"\s]*'
+
+      - type: regex
+        name: plugin_refs
+        part: body
+        group: 1
+        regex:
+          - '"(plugin)"\s*:\s*"([^"]+)"'

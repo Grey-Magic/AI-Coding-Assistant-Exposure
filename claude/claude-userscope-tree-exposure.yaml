@@ -1,0 +1,35 @@
+# ============================================================
+# Nuclei config: ~/.claude/ user-scope tree (CLAUDE.md, skills,
+#                agents, rules, settings)
+# What it covers: the user-scope `~/.claude/` tree including
+#                 personal CLAUDE.md, settings.json,
+#                 skills/, agents/, rules/, commands/.
+# Severity     : high
+# Use:
+#   nuclei -config claude/claude-userscope-tree-exposure.yaml -t claude/ \
+#          -u https://target.example.com
+# ============================================================
+
+template-directory: claude
+custom-templates-directory: claude
+
+tags: claude-userscope,claude-skills,claude-agents,claude-rules
+
+severity: critical,high,medium,low,info
+bulk-size: 25
+concurrency: 25
+rate-limit: 150
+timeout: 10
+retries: 1
+
+update-check: false
+stats: true
+stats-interval: 60
+silent: false
+verbose: false
+
+http:
+  - name: claude-userscope
+    unsafe: false
+    redirect: false
+    max-redirects: 2

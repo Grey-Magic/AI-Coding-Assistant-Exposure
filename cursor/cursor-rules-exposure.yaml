@@ -1,0 +1,35 @@
+# ============================================================
+# Nuclei config: Cursor IDE - .cursor/rules, .cursorrules,
+#                AGENTS.md, INSTRUCTIONS.md
+# What it covers: project-scope rule files (modern + legacy +
+#                 cross-tool imports from Claude Code, Gemini
+#                 CLI, AGENTS.md).
+# Severity     : high
+# Use:
+#   nuclei -config cursor/cursor-rules-exposure.yaml -t cursor/ \
+#          -u https://target.example.com
+# ============================================================
+
+template-directory: cursor
+custom-templates-directory: cursor
+
+tags: cursor,cursor-rules,ai
+
+severity: critical,high,medium,low,info
+bulk-size: 25
+concurrency: 25
+rate-limit: 150
+timeout: 10
+retries: 1
+
+update-check: false
+stats: true
+stats-interval: 60
+silent: false
+verbose: false
+
+http:
+  - name: cursor-rules
+    unsafe: false
+    redirect: false
+    max-redirects: 2

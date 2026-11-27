@@ -1,0 +1,36 @@
+# ============================================================
+# Nuclei config: OpenCode - Application Data (auth, snapshot, log,
+#                tool-output, storage, project, system paths)
+# What it covers: ~/.local/share/opencode/{auth.json, storage/,
+#                 snapshot/, log/, tool-output/, project/, repos/}
+#                 + system-scope /etc/opencode/ and
+#                 /Library/Application Support/opencode/.
+# Severity     : critical (plaintext API keys in auth.json)
+# Use:
+#   nuclei -config opencode/opencode-app-data-exposure.yaml -t opencode/ \
+#          -u https://target.example.com
+# ============================================================
+
+template-directory: opencode
+custom-templates-directory: opencode
+
+tags: opencode,auth,api-key,credentials,session-diff,snapshot,tool-output,ai,forensics,system
+
+severity: critical,high,medium,low,info
+bulk-size: 25
+concurrency: 25
+rate-limit: 150
+timeout: 10
+retries: 1
+
+update-check: false
+stats: true
+stats-interval: 60
+silent: false
+verbose: false
+
+http:
+  - name: opencode-app-data
+    unsafe: false
+    redirect: false
+    max-redirects: 2

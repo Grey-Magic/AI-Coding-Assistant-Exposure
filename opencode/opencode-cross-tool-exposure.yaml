@@ -1,0 +1,34 @@
+# ============================================================
+# Nuclei config: OpenCode - Cross-Tool Skill/Rule Discovery
+# What it covers: OpenCode's auto-discovery of Claude Code skills,
+#                 Codex skills, Agent Skills open standard,
+#                 AGENTS.md, CLAUDE.md, GEMINI.md.
+# Severity     : high
+# Use:
+#   nuclei -config opencode/opencode-cross-tool-exposure.yaml -t opencode/ \
+#          -u https://target.example.com
+# ============================================================
+
+template-directory: opencode
+custom-templates-directory: opencode
+
+tags: opencode,cross-tool,claude,codex,AGENTS-md,skills,subagents,ai,automations
+
+severity: critical,high,medium,low,info
+bulk-size: 25
+concurrency: 25
+rate-limit: 150
+timeout: 10
+retries: 1
+
+update-check: false
+stats: true
+stats-interval: 60
+silent: false
+verbose: false
+
+http:
+  - name: opencode-cross-tool
+    unsafe: false
+    redirect: false
+    max-redirects: 2

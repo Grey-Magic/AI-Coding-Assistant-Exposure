@@ -1,0 +1,157 @@
+id: exposure-claude-md-instructions
+
+info:
+  name: Claude Code - CLAUDE.md Project Instructions Exposure
+  author: cuongnm
+  severity: critical
+  description: |
+    Claude Code reads project instructions from `CLAUDE.md` (or
+    `CLAUDE.local.md`) at the project root, with additional
+    `CLAUDE.md` files in subdirectories loaded on demand per the
+    Claude Code `claudeMdExcludes` / path-scoped rules model. When
+    the working directory is served over HTTP (a misconfigured
+    reverse proxy, dev server, build artefact, or static site
+    that copied the repo), these files are commonly exposed
+    without authentication. `CLAUDE.md` routinely contains the
+    most sensitive natural-language documentation in the
+    repository: build and test commands, internal API endpoints,
+    database schemas, authentication mechanisms, security
+    policies, infrastructure details, naming conventions, and
+    the verbatim "do not expose" list itself. `CLAUDE.local.md`
+    is intended to be gitignored (it carries per-user private
+    preferences) but is committed surprisingly often and is the
+    higher-value target when present.
+
+    Severity is critical because the file is a curated
+    recon brief written specifically for an AI agent, often
+    contains real endpoint names and security-policy text, and
+    primes a far more targeted attack than any other single
+    file in a repository. In several disclosed cases the
+    instruction file also contained credential-shaped "example"
+    values that turned out to be live secrets.
+  impact: |
+    An unauthenticated remote attacker reads a structured
+    project-memory file written specifically to instruct an AI
+    agent. The contents can include internal API endpoints,
+    business logic, authentication flows, security rules, and
+    (in `CLAUDE.local.md`) per-user environment context. This
+    primes a much more targeted attack on the application's
+    internals than any other single file in a repository, and
+    in some cases directly leaks credentials placed as
+    "example" values.
+  remediation: |
+    Block `.md` rule files (and the entire `.claude/` directory)
+    at the web server, reverse proxy, or CDN. Do not serve
+    repository roots over HTTP. Ensure `CLAUDE.local.md` is in
+    `.gitignore` (Claude Code does this automatically when
+    saving per-user overrides, but it must not be committed).
+    Static site generators must exclude `.claude/`,
+    `CLAUDE.md` and `CLAUDE.local.md` from the publish
+    directory.
+  reference:
+    - https://code.claude.com/docs/en/claude-md
+    - https://code.claude.com/docs/en/claude-directory
+    - https://code.claude.com/docs/en/memory
+    - https://docs.claude.com/en/docs/claude-code/settings
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N
+    cvss-score: 7.5
+    cwe-id: CWE-200
+  metadata:
+    verified: true
+    max-request: 4
+    vendor: anthropic
+    product: claude-code
+    shodan-query: http.title:"CLAUDE.md"
+  tags: exposure,info-leak,claude,claude-code,claude-md,instructions,memory,anthropic,ai
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/{{randstr}}/.claude-nonexistent-baseline-{{randstr}}.md"
+
+    matchers:
+      - type: status
+        status:
+          - 200
+        internal: true
+
+      - type: word
+        part: body
+        words:
+          - "<!DOCTYPE html"
+          - "<html"
+        internal: true
+        case-insensitive: true
+
+  - method: GET
+    path:
+      - "{{BaseURL}}/CLAUDE.md"
+      - "{{BaseURL}}/CLAUDE.local.md"
+      - "{{BaseURL}}/.claude/CLAUDE.md"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: content_type
+        words:
+          - "text/markdown"
+          - "text/plain"
+          - "text/x-markdown"
+          - "application/octet-stream"
+        condition: or
+        case-insensitive: true
+
+      - type: word
+        part: body
+        words:
+          - "claude"
+          - "Claude"
+          - "CLAUDE"
+          - "Anthropic"
+          - "anthropic"
+        condition: or
+        case-insensitive: true
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - '(?i)claude code'
+          - '(?i)\.claude/'
+          - '(?i)/skill[s]?/'
+          - '(?i)\bbuild (and|&) test\b'
+          - '(?i)\bcoding (standards|conventions|style)\b'
+          - '(?i)\b(naming conventions?|architecture)\b'
+          - '(?i)project[- ]level (standards|instructions|context)'
+
+      - type: dsl
+        dsl:
+          - 'len(body) >= 80'
+
+      - type: dsl
+        dsl:
+          - '!regex("(?i)^\\s*<!doctype\\s+html", body)'
+
+    extractors:
+      - type: regex
+        name: architecture_hints
+        part: body
+        group: 1
+        regex:
+          - '(?i)\b(api[_-]?endpoint[s]?|database[_-]?schema|auth(entication)?[_-]?flow|secret[s]?|api[_-]?key[s]?|internal[_-]?(api|host|port|url))\b([^.\n]{0,80})'
+
+      - type: regex
+        name: project_commands
+        part: body
+        group: 2
+        regex:
+          - '(?m)^\s*(npm|pnpm|yarn|bun|pip|uv|cargo|go|mvn|gradle|make|docker|kubectl|terraform|ansible)\s+([^\n]{1,80})'

@@ -1,0 +1,171 @@
+id: exposure-cline-data
+
+info:
+  name: Cline - Conversation History + Task Data Exposure
+  author: cuongnm
+  severity: high
+  description: |
+    Cline stores full LLM conversation transcripts per-task in
+    `api_conversation_history.json` and user-facing messages in
+    `ui_messages.json` under the `tasks/{taskId}/` directory.
+    These files contain every prompt the user typed, every AI
+    response, every tool invocation result, and often include
+    pasted credentials, API keys, and sensitive code.
+
+    The VS Code extension stores these under globalStorage while
+    the CLI stores them under `~/.cline/data/tasks/`.
+  impact: |
+    Disclosure of complete LLM conversation history including
+    pasted secrets, internal architecture, proprietary code,
+    and the user's intent. Task metadata reveals file system
+    topology and cost data.
+  remediation: |
+    Block `tasks/` directory at the web server. Implement
+    automatic conversation history cleanup. Encrypt conversation
+    data at rest.
+  reference:
+    - https://github.com/cline/cline
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N
+    cvss-score: 7.5
+    cwe-id: CWE-200
+  metadata:
+    verified: true
+    max-request: 14
+    vendor: cline
+    product: cline
+  tags: exposure,info-leak,cline,conversation,task-history,transcripts,pii,ai,forensics
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.cline/data/tasks/"
+      - "{{BaseURL}}/.cline/data/tasks/api_conversation_history.json"
+      - "{{BaseURL}}/.cline/data/tasks/ui_messages.json"
+      - "{{BaseURL}}/.cline/data/tasks/task_metadata.json"
+      - "{{BaseURL}}/.cline/data/tasks/context-history.json"
+      - "{{BaseURL}}/.cline/data/tasks/context_history.json"
+      - "{{BaseURL}}/.cline/data/tasks/settings.json"
+      - "{{BaseURL}}/.cline/data/"
+      - "{{BaseURL}}/.cline/checkpoints/"
+      - "{{BaseURL}}/.cline/checkpoints/.git/"
+      - "{{BaseURL}}/.cline/checkpoints/HEAD"
+      - "{{BaseURL}}/.cline/checkpoints/refs/"
+      - "{{BaseURL}}/.config/Code/User/globalStorage/saoudrizwan.claude-dev/tasks/"
+      - "{{BaseURL}}/.config/Code/User/globalStorage/saoudrizwan.claude-dev/state/taskHistory.json"
+      - "{{BaseURL}}/.config/Code/User/globalStorage/saoudrizwan.claude-dev/cache/"
+      - "{{BaseURL}}/Library/Application%20Support/Code/User/globalStorage/saoudrizwan.claude-dev/tasks/"
+      - "{{BaseURL}}/Library/Application%20Support/Code/User/globalStorage/saoudrizwan.claude-dev/state/taskHistory.json"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - "role"
+          - "content"
+          - "cline"
+          - "task"
+          - "message"
+          - "tool"
+          - "assistant"
+          - "user"
+          - "timestamp"
+          - "cost"
+          - "model"
+          - "tokenCount"
+          - "files"
+          - "metadata"
+          - "conversation"
+          - "history"
+          - "saoudrizwan"
+        condition: or
+        case-insensitive: true
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - '"role"\s*:\s*"(user|assistant|tool)"'
+          - '"content"\s*:\s*"[^"]{20,}"'
+          - '"type"\s*:\s*"(text|tool_use|tool_result)"'
+          - '"tool"\s*:\s*\{'
+          - '"name"\s*:\s*"(readFile|writeToFile|executeCommand|searchFiles)"'
+          - '"cost"\s*:\s*[0-9.]+'
+          - '"tokenCount"\s*:\s*\d+'
+          - '"inputTokens"\s*:\s*\d+'
+          - '"outputTokens"\s*:\s*\d+'
+          - '"model"\s*:\s*"(claude|gpt|gemini)[^"]*"'
+          - '"apiConversationHistory"'
+          - '"uiMessages"'
+          - '"taskMetadata"'
+          - '"contextHistory"'
+          - '"taskHistory"\s*:\s*\['
+          - '"taskId"\s*:\s*"[0-9a-f-]{36}"'
+          - '"createdAt"\s*:\s*"[^"]+"'
+          - '"workspace"\s*:\s*"[/\\\\][^"]+"'
+          - '"checkpoint"\s*:\s*\{'
+          - '"checkpointDir"\s*:\s*"[/\\\\][^"]+"'
+          - '"gitRoot"\s*:\s*"[/\\\\][^"]+"'
+          - '>\s*HEAD\s*<'
+          - '>\s*refs/\s*<'
+          - '>\s*objects/\s*<'
+          - '(?i)Index of /(.cline|globalStorage/saoudrizwan)'
+          - '(?i)Directory listing for /(.cline|globalStorage/saoudrizwan)'
+          - '>\s*api_conversation_history\.json\s*<'
+          - '>\s*ui_messages\.json\s*<'
+          - '>\s*task_metadata\.json\s*<'
+          - '>\s*taskHistory\.json\s*<'
+
+      - type: dsl
+        dsl:
+          - '!regex("(?i)^\\s*<!doctype\\s+html", body) || regex("(?i)Index of", body) || regex("(?i)Directory listing", body) || regex("(?i)^\\[", body) || regex("(?i)^\\{", body)'
+
+    extractors:
+      - type: regex
+        name: user_prompts
+        part: body
+        group: 1
+        regex:
+          - '"role"\s*:\s*"user"[^}]*"content"\s*:\s*"([^"]{10,500})"'
+
+      - type: regex
+        name: task_ids
+        part: body
+        group: 1
+        regex:
+          - '"taskId"\s*:\s*"([0-9a-f-]{36})"'
+
+      - type: regex
+        name: models_used
+        part: body
+        group: 1
+        regex:
+          - '"model"\s*:\s*"(claude-[^"]+|gpt-[^"]+|gemini[^"]*)"'
+
+      - type: regex
+        name: cost_data
+        part: body
+        regex:
+          - '"cost"\s*:\s*[0-9.]+'
+
+      - type: regex
+        name: workspace_paths
+        part: body
+        group: 1
+        regex:
+          - '"(workspace|cwd|directory)"\s*:\s*"(/[^"]+)"'
+
+      - type: regex
+        name: file_inventory
+        part: body
+        regex:
+          - '>\s*([a-zA-Z0-9_./-]+)\s*<'

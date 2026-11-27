@@ -1,0 +1,37 @@
+# ============================================================
+# Nuclei config: Cursor IDE - ~/.cursor/ CLI data stores
+# What it covers: ~/.cursor/chats/, ~/.cursor/projects/.../
+#                 agent-transcripts/, ~/.cursor/ai-tracking/,
+#                 ~/.cursor/prompt_history.json, ~/.cursor/
+#                 plugins/local/, ~/.cursor/History/, ~/.cursor/
+#                 .mcp.json, ~/.config/Cursor/User/History/,
+#                 checkpoints/.
+# Severity     : high
+# Use:
+#   nuclei -config cursor/cursor-cli-data-exposure.yaml -t cursor/ \
+#          -u https://target.example.com
+# ============================================================
+
+template-directory: cursor
+custom-templates-directory: cursor
+
+tags: cursor,cli-data,chat-history,transcripts,ai-tracking,ai
+
+severity: critical,high,medium,low,info
+bulk-size: 25
+concurrency: 25
+rate-limit: 150
+timeout: 10
+retries: 1
+
+update-check: false
+stats: true
+stats-interval: 60
+silent: false
+verbose: false
+
+http:
+  - name: cursor-cli-data
+    unsafe: false
+    redirect: false
+    max-redirects: 2

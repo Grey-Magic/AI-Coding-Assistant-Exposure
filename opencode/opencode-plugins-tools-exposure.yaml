@@ -1,0 +1,35 @@
+# ============================================================
+# Nuclei config: OpenCode - .opencode/plugins, tools, themes,
+#                modes, package.json
+# What it covers: executable plugin source (.ts/.js), custom
+#                 tool source, themes, deprecated modes,
+#                 npm plugin dependencies.
+# Severity     : high (plugin source is executable code)
+# Use:
+#   nuclei -config opencode/opencode-plugins-tools-exposure.yaml -t opencode/ \
+#          -u https://target.example.com
+# ============================================================
+
+template-directory: opencode
+custom-templates-directory: opencode
+
+tags: opencode,sst,opencode-plugins,opencode-tools,opencode-modes,opencode-themes,ai,plugins,automations,internal-source
+
+severity: critical,high,medium,low,info
+bulk-size: 25
+concurrency: 25
+rate-limit: 150
+timeout: 10
+retries: 1
+
+update-check: false
+stats: true
+stats-interval: 60
+silent: false
+verbose: false
+
+http:
+  - name: opencode-plugins-tools
+    unsafe: false
+    redirect: false
+    max-redirects: 2

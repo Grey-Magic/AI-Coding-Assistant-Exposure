@@ -1,0 +1,138 @@
+id: exposure-gemini-commands
+
+info:
+  name: Gemini CLI - Commands + Skills + Agents + Extensions Exposure
+  author: cuongnm
+  severity: low
+  description: |
+    Gemini CLI supports custom commands (TOML files in
+    `~/.gemini/commands/` and `.gemini/commands/`), skills,
+    agents, extensions, and policies. These files define
+    the CLI's behavior and capabilities.
+
+    Extension manifests (`gemini-extension.json`) reveal
+    installed extensions and their configurations.
+    Policy files (TOML) reveal security restrictions.
+  impact: |
+    Disclosure of custom commands, extension configurations,
+    and security policies. Enables understanding of the
+    user's tooling and potentially identifying injection
+    points in custom commands.
+  remediation: |
+    Block `.gemini/commands/`, `.gemini/skills/`,
+    `.gemini/agents/`, `.gemini/extensions/`, and
+    `.gemini/policies/` at the web server.
+  reference:
+    - https://github.com/google-gemini/gemini-cli
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N
+    cvss-score: 3.7
+    cwe-id: CWE-200
+  metadata:
+    verified: true
+    max-request: 12
+    vendor: google
+    product: gemini-cli
+  tags: exposure,info-leak,gemini,commands,skills,agents,extensions,policies,ai
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.gemini/commands/"
+      - "{{BaseURL}}/.gemini/commands/release.toml"
+      - "{{BaseURL}}/.gemini/commands/deploy.toml"
+      - "{{BaseURL}}/.gemini/skills/"
+      - "{{BaseURL}}/.gemini/skills/code-review/"
+      - "{{BaseURL}}/.gemini/agents/"
+      - "{{BaseURL}}/.gemini/extensions/"
+      - "{{BaseURL}}/.gemini/extensions/*/gemini-extension.json"
+      - "{{BaseURL}}/.gemini/policies/"
+      - "{{BaseURL}}/.gemini/acknowledgments/agents.json"
+      - "{{BaseURL}}/etc/gemini-cli/policies/"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - "gemini"
+          - "command"
+          - "skill"
+          - "agent"
+          - "extension"
+          - "policy"
+          - "name"
+          - "description"
+          - "prompt"
+          - "tools"
+          - "tomi"
+          - "gemini-extension"
+          - "sandbox"
+          - "permissions"
+          - "restrictions"
+        condition: or
+        case-insensitive: true
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - '\[command\]'
+          - 'name\s*=\s*"[^"]+"'
+          - 'description\s*=\s*"[^"]+"'
+          - 'prompt\s*=\s*"[^"]+"'
+          - '"name"\s*:\s*"[^"]+"'
+          - '"description"\s*:\s*"[^"]+"'
+          - '"version"\s*:\s*"[0-9]+\.[0-9]+'
+          - '"entryPoint"\s*:\s*"[^"]+"'
+          - '"sandbox"\s*:\s*(true|false)'
+          - '"permissions"\s*:\s*\['
+          - '"tools"\s*:\s*\['
+          - '"restrictions"\s*:\s*\['
+          - 'GEMINI_API_KEY'
+          - 'GOOGLE_API_KEY'
+          - '(?i)Index of /(\.gemini/commands|\.gemini/skills|\.gemini/agents|\.gemini/extensions|\.gemini/policies)'
+          - '(?i)Directory listing for /(\.gemini/commands|\.gemini/skills|\.gemini/agents|\.gemini/extensions|\.gemini/policies)'
+          - '>\s*([a-zA-Z0-9_-]+)\.toml\s*<'
+          - '>\s*([a-zA-Z0-9_-]+)\.json\s*<'
+          - '>\s*gemini-extension\.json\s*<'
+
+      - type: dsl
+        dsl:
+          - 'regex("(?i)^\\s*<!doctype\\s+html", body) || regex("(?i)Index of", body) || regex("(?i)Directory listing", body) || regex("(?i)^\\[", body) || regex("(?i)^\\{", body) || regex("(?i)^---", body)'
+
+    extractors:
+      - type: regex
+        name: command_names
+        part: body
+        group: 1
+        regex:
+          - 'name\s*=\s*"([^"]+)"'
+
+      - type: regex
+        name: extension_manifests
+        part: body
+        group: 1
+        regex:
+          - '"(name|description|version|entryPoint)"\s*:\s*"([^"]+)"'
+
+      - type: regex
+        name: policy_restrictions
+        part: body
+        group: 1
+        regex:
+          - '"?(restrictions|permissions|tools|allowedCommands)"?\s*[:=]\s*[\["]([^"\]]+)'
+
+      - type: regex
+        name: file_inventory
+        part: body
+        regex:
+          - '>\s*([a-zA-Z0-9_./-]+)\s*<'

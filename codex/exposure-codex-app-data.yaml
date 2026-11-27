@@ -1,0 +1,175 @@
+id: exposure-codex-app-data
+
+info:
+  name: OpenAI Codex - History, Sessions, Auth and Logs Exposure
+  author: cuongnm
+  severity: critical
+  description: |
+    Codex stores local state under CODEX_HOME (defaults to
+    ~/.codex):
+
+      - config.toml (user config)
+      - auth.json (file-based credentials) or OS keychain
+      - history.jsonl (session transcripts)
+      - sessions/*.jsonl (per-session JSONL)
+      - archived_sessions/
+      - log/ (per-day logs under ~/Library/Logs/com.openai.codex on macOS)
+      - cache, etc.
+
+    When a home directory is served over HTTP, these are
+    unauthenticated-readable. history.jsonl and sessions
+    contain full conversation transcripts; auth.json contains
+    credentials.
+
+    Also covers project-local .codex/history.jsonl if
+    history persistence is enabled.
+  impact: |
+    Full conversation history, credentials, session
+    transcripts, logs, caches.
+  remediation: |
+    Block `~/.codex/`, `.codex/history.jsonl`,
+    `~/.codex/sessions/`, `~/.codex/auth.json` at the
+    web server. Use OS keychain for credentials.
+  reference:
+    - https://developers.openai.com/codex/config-advanced
+    - https://developers.openai.com/codex/environment-variables
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N
+    cvss-score: 9.1
+    cwe-id: CWE-200,CWE-798
+  metadata:
+    verified: true
+    max-request: 33
+    vendor: openai
+    product: codex
+  tags: exposure,info-leak,codex,openai,history,sessions,auth,credentials,sqlite,rollout,memories,secrets,ai,forensics
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.codex/history.jsonl"
+      - "{{BaseURL}}/.codex/auth.json"
+      - "{{BaseURL}}/.codex/.credentials.json"
+      - "{{BaseURL}}/.codex/.env"
+      - "{{BaseURL}}/.codex/secrets/"
+      - "{{BaseURL}}/.codex/secrets/index.json"
+      - "{{BaseURL}}/.codex/state_5.sqlite"
+      - "{{BaseURL}}/.codex/state_5.sqlite-wal"
+      - "{{BaseURL}}/.codex/state_5.sqlite-shm"
+      - "{{BaseURL}}/.codex/memories_1.sqlite"
+      - "{{BaseURL}}/.codex/goals_1.sqlite"
+      - "{{BaseURL}}/.codex/logs_2.sqlite"
+      - "{{BaseURL}}/.codex/sessions/"
+      - "{{BaseURL}}/.codex/sessions/session-123.jsonl"
+      - "{{BaseURL}}/.codex/sessions/2024/01/01/rollout-abc123.jsonl"
+      - "{{BaseURL}}/.codex/archived_sessions/"
+      - "{{BaseURL}}/.codex/archived_sessions/session-123.jsonl"
+      - "{{BaseURL}}/.codex/log/"
+      - "{{BaseURL}}/.codex/log/codex-tui.log"
+      - "{{BaseURL}}/.codex/cache/"
+      - "{{BaseURL}}/.codex/memory/"
+      - "{{BaseURL}}/.codex/memory/index.md"
+      - "{{BaseURL}}/.codex/memory/MEMORY.md"
+      - "{{BaseURL}}/.codex/memories/"
+      - "{{BaseURL}}/.codex/memories/MEMORY.md"
+      - "{{BaseURL}}/.codex/memories/memory_summary.md"
+      - "{{BaseURL}}/.codex/memories/raw_memories.md"
+      - "{{BaseURL}}/.codex/installation_id"
+      - "{{BaseURL}}/.codex/policy/"
+      - "{{BaseURL}}/.codex/policy/policy.json"
+      - "{{BaseURL}}/.codex/strict.config.toml"
+      - "{{BaseURL}}/etc/codex/skills/"
+      - "{{BaseURL}}/etc/codex/AGENTS.md"
+      - "{{BaseURL}}/etc/codex/config.toml"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - "codex"
+          - "history"
+          - "session"
+          - "auth"
+          - "credentials"
+          - "secrets"
+          - ".env"
+          - "sqlite"
+          - "rollout"
+          - "memories"
+          - "memory"
+          - "installation_id"
+          - "policy"
+          - "openai"
+          - "token"
+          - "sk-"
+          - "AGENTS.md"
+          - "strict.config.toml"
+        condition: or
+        case-insensitive: true
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - '"role"\s*:\s*"(user|assistant|system)"'
+          - '"content"\s*:\s*"[^"]+"'
+          - '"access_token"\s*:'
+          - '"refresh_token"\s*:'
+          - '"api_key"\s*:'
+          - '"credentials"\s*:'
+          - '"secrets"\s*:'
+          - 'sk-[a-zA-Z0-9]{20,}'
+          - 'sk-proj-[a-zA-Z0-9]{20,}'
+          - 'SQLite format 3'
+          - 'CREATE TABLE'
+          - 'rollout-.*\.jsonl'
+          - 'memory_summary\.md'
+          - 'raw_memories\.md'
+          - 'installation_id'
+          - 'policy\.json'
+          - 'strict\.config\.toml'
+          - '(?i)Index of /.*(sessions|secrets|memories|memory|policy|sqlite)'
+          - '(?i)Directory listing for /.*(sessions|secrets|memories|memory|policy|sqlite)'
+          - '>\s*session-.*\.jsonl\s*<'
+          - '>\s*rollout-.*\.jsonl\s*<'
+          - '>\s*history\.jsonl\s*<'
+          - '>\s*MEMORY\.md\s*<'
+          - '>\s*memory_summary\.md\s*<'
+          - '>\s*raw_memories\.md\s*<'
+          - '>\s*state_.*\.sqlite\s*<'
+          - '>\s*memories_.*\.sqlite\s*<'
+          - '>\s*goals_.*\.sqlite\s*<'
+          - '>\s*logs_.*\.sqlite\s*<'
+
+      - type: dsl
+        dsl:
+          - '!regex("(?i)^\\s*<!doctype\\s+html", body) || regex("(?i)Index of", body) || regex("(?i)Directory listing", body) || regex("(?i)^\\{", body) || regex("(?i)SQLite format 3", body)'
+
+    extractors:
+      - type: regex
+        name: api_keys
+        part: body
+        group: 1
+        regex:
+          - '(sk-[a-zA-Z0-9]{20,}|sk-proj-[a-zA-Z0-9]{20,})'
+
+      - type: regex
+        name: session_ids
+        part: body
+        regex:
+          - 'session-([a-zA-Z0-9_-]+)\.jsonl'
+
+      - type: regex
+        name: file_inventory
+        part: body
+        regex:
+          - '>\s*([a-zA-Z0-9_./-]+\.jsonl)\s*<'

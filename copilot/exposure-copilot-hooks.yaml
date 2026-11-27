@@ -1,0 +1,159 @@
+id: exposure-copilot-hooks
+
+info:
+  name: GitHub Copilot - Hook Scripts + Skill Scripts Exposure
+  author: cuongnm
+  severity: high
+  description: |
+    GitHub Copilot supports hook scripts in `.github/hooks/`
+    and `~/.copilot/hooks/` that execute arbitrary shell
+    commands. Skill definitions in `.github/skills/` and
+    `~/.copilot/skills/` contain `scripts/` subdirectories
+    with executable code that may contain hardcoded
+    credentials.
+  impact: |
+    Disclosure of internal automation scripts, deployment
+    commands, and potentially hardcoded credentials in
+    skill scripts.
+  remediation: |
+    Block hooks and skills directories at the web server.
+    Never hardcode credentials in skill scripts.
+  reference:
+    - https://docs.github.com/en/copilot
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N
+    cvss-score: 7.5
+    cwe-id: CWE-200
+  metadata:
+    verified: true
+    max-request: 12
+    vendor: github
+    product: copilot
+  tags: exposure,info-leak,copilot,github,hooks,skills,scripts,automation,ai
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.github/hooks/"
+      - "{{BaseURL}}/.github/hooks/pre-tool.json"
+      - "{{BaseURL}}/.github/hooks/post-tool.json"
+      - "{{BaseURL}}/.github/skills/"
+      - "{{BaseURL}}/.github/skills/*/SKILL.md"
+      - "{{BaseURL}}/.github/skills/*/scripts/"
+      - "{{BaseURL}}/.copilot/hooks/"
+      - "{{BaseURL}}/.copilot/hooks/*.json"
+      - "{{BaseURL}}/.copilot/skills/"
+      - "{{BaseURL}}/.copilot/skills/*/SKILL.md"
+      - "{{BaseURL}}/.copilot/skills/*/scripts/"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - "copilot"
+          - "github"
+          - "hook"
+          - "hooks"
+          - "skill"
+          - "script"
+          - "command"
+          - "matcher"
+          - "tool"
+          - "bash"
+          - "python"
+          - "node"
+          - "npx"
+          - "make"
+          - "deploy"
+          - "release"
+          - "internal"
+          - "pre"
+          - "post"
+        condition: or
+        case-insensitive: true
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - '"hooks"\s*:\s*\['
+          - '"command"\s*:\s*"[^"]+"'
+          - '"matcher"\s*:\s*"[^"]+"'
+          - '"tool"\s*:\s*"[^"]+"'
+          - '"script"\s*:\s*"[^"]+"'
+          - '"preToolUse"\s*:\s*\['
+          - '"postToolUse"\s*:\s*\['
+          - 'child_process'
+          - 'exec\('
+          - 'spawn\('
+          - 'subprocess'
+          - 'os\.system'
+          - 'curl\s+'
+          - 'wget\s+'
+          - 'make\s+'
+          - 'npm\s+(run|test|build|deploy)'
+          - 'python\s+'
+          - 'pip\s+install'
+          - 'docker\s+'
+          - 'kubectl\s+'
+          - 'ssh\s+'
+          - 'rsync\s+'
+          - 'GITHUB_TOKEN'
+          - 'API_KEY'
+          - 'SECRET'
+          - 'PASSWORD'
+          - 'TOKEN'
+          - '(?i)Index of /(\.github/hooks|\.github/skills|\.copilot/hooks|\.copilot/skills)'
+          - '(?i)Directory listing for /(\.github/hooks|\.github/skills|\.copilot/hooks|\.copilot/skills)'
+          - '>\s*([a-zA-Z0-9_-]+)\.json\s*<'
+          - '>\s*SKILL\.md\s*<'
+          - '>\s*([a-zA-Z0-9_-]+)\.sh\s*<'
+          - '>\s*([a-zA-Z0-9_-]+)\.py\s*<'
+
+      - type: dsl
+        dsl:
+          - 'regex("(?i)^\\s*<!doctype\\s+html", body) || regex("(?i)Index of", body) || regex("(?i)Directory listing", body) || regex("(?i)^\\{", body) || regex("(?i)^\\[", body) || regex("(?i)^---", body)'
+
+    extractors:
+      - type: regex
+        name: hook_commands
+        part: body
+        group: 1
+        regex:
+          - '"command"\s*:\s*"([^"]+)"'
+
+      - type: regex
+        name: hook_matchers
+        part: body
+        group: 1
+        regex:
+          - '"matcher"\s*:\s*"([^"]+)"'
+
+      - type: regex
+        name: internal_refs
+        part: body
+        group: 1
+        regex:
+          - '(https?://[a-zA-Z0-9._-]+(?:internal|staging|dev|prod|corp)[a-zA-Z0-9._/-]*)'
+
+      - type: regex
+        name: secrets_in_scripts
+        part: body
+        group: 1
+        regex:
+          - '(GITHUB_TOKEN|API_KEY|SECRET|PASSWORD|TOKEN)\s*[=:]\s*["\x27]?([A-Za-z0-9_/+=-]{10,})'
+
+      - type: regex
+        name: file_inventory
+        part: body
+        regex:
+          - '>\s*([a-zA-Z0-9_./-]+)\s*<'

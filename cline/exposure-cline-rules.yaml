@@ -1,0 +1,198 @@
+id: exposure-cline-rules
+
+info:
+  name: Cline - .clinerules, .cline/rules and AGENTS.md Project Rules Exposure
+  author: cuongnm
+  severity: high
+  description: |
+    Cline (formerly Claude Dev) is a VS Code AI agent that
+    reads project rules from `.clinerules/` (legacy primary)
+    and `.cline/rules/` (modern). It also auto-detects
+    `.cursorrules`, `.windsurfrules`, and `AGENTS.md`. Cline
+    processes every `.md` and `.txt` file under `.clinerules/`,
+    combines them, and injects the result into every task's
+    system prompt.
+
+    Cline also ships with a workflow/hook/skill subsystem under
+    `.clinerules/{workflows,hooks,skills}/` and `.cline/skills/`.
+    Optional YAML frontmatter on a rule file can scope it to
+    specific paths via `paths:`.
+
+    User-scope rules live at `~/Documents/Cline/Rules/` (Linux,
+    macOS, Windows) or `~/Cline/Rules/`. Cline configuration
+    data lives at `~/.cline/data/`:
+
+      - `globalState.json` — global settings
+      - `secrets.json` — API keys (Cline encrypts these at
+        rest, so this file is less useful to an attacker who
+        cannot decrypt, but it remains a fingerprint of Cline
+        usage and the providers configured)
+      - `settings/cline_mcp_settings.json` — MCP server
+        configuration (commands, args, env) — frequently
+        contains embedded credentials and internal URLs
+      - `workspace/`, `tasks/` — workspace state and task
+        history (command output, agent reasoning)
+
+    Global agent skills live at `~/.agents/skills/` (cross-tool
+    with OpenCode, Claude Code, etc.).
+
+    Severity is high for the project-scope rule disclosure:
+    `.clinerules/` is a high-confidence fingerprint of Cline
+    usage and routinely contains the team's coding standards
+    and internal automation notes.
+  impact: |
+    Disclosure of the team's AI-assistant rule set (coding
+    conventions, internal API patterns, business logic,
+    security policies, naming standards, build commands, and
+    references to internal automation) for both Cline and the
+    cross-tool rule files Cline auto-detects. Disclosure of
+    MCP server inventory with embedded credentials.
+  remediation: |
+    Block `.clinerules/`, `.cline/`, `.cursorrules`,
+    `.windsurfrules`, `AGENTS.md`, `~/Documents/Cline/Rules/`,
+    `~/.cline/`, and `~/.agents/` at the web server or reverse
+    proxy. Static site generators must exclude these from
+    publish output. Do not serve repository roots over HTTP.
+  reference:
+    - https://docs.cline.bot/customization/cline-rules
+    - https://github.com/cline/cline/blob/main/docs/cline-cli/configuration.mdx
+    - https://cline.bot/faq
+    - https://deepwiki.com/cline/cline/7.1-cline-rules
+    - https://github.com/cline/cline/blob/65e9727c/src/core/storage/disk.ts
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N
+    cvss-score: 7.5
+    cwe-id: CWE-200
+  metadata:
+    verified: true
+    max-request: 16
+    vendor: cline
+    product: cline
+    shodan-query: http.html:".clinerules"
+  tags: exposure,info-leak,cline,clinerules,cline-rules,ai,instructions,vscode,agents,claude,cursor,windsurf,agents-md
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.clinerules"
+      - "{{BaseURL}}/.clinerules/"
+      - "{{BaseURL}}/.clinerules/index.md"
+      - "{{BaseURL}}/.clinerules/README.md"
+      - "{{BaseURL}}/.clinerules/coding.md"
+      - "{{BaseURL}}/.clinerules/testing.md"
+      - "{{BaseURL}}/.clinerules/architecture.md"
+      - "{{BaseURL}}/.clinerules/workflows/"
+      - "{{BaseURL}}/.clinerules/workflows/index.md"
+      - "{{BaseURL}}/.clinerules/hooks/"
+      - "{{BaseURL}}/.clinerules/hooks/hooks.json"
+      - "{{BaseURL}}/.clinerules/skills/"
+      - "{{BaseURL}}/.clinerules/skills/code-review/SKILL.md"
+      - "{{BaseURL}}/.cline/rules/"
+      - "{{BaseURL}}/.cline/rules/index.md"
+      - "{{BaseURL}}/.cline/rules/coding.md"
+      - "{{BaseURL}}/.cline/skills/"
+      - "{{BaseURL}}/.cline/skills/code-review/SKILL.md"
+      - "{{BaseURL}}/.cursorrules"
+      - "{{BaseURL}}/.windsurfrules"
+      - "{{BaseURL}}/AGENTS.md"
+      - "{{BaseURL}}/AGENTS.local.md"
+      - "{{BaseURL}}/Documents/Cline/Rules/"
+      - "{{BaseURL}}/Documents/Cline/Rules/index.md"
+      - "{{BaseURL}}/.cline/data/globalState.json"
+      - "{{BaseURL}}/.cline/data/settings/cline_mcp_settings.json"
+      - "{{BaseURL}}/.agents/skills/"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - "cline"
+          - "Cline"
+          - "anthropic"
+          - "openai"
+          - "claude"
+          - "gpt-4"
+          - "agent"
+          - "ai"
+          - "naming"
+          - "conventions"
+          - "architecture"
+          - "endpoint"
+          - "internal"
+          - "coding"
+          - "test"
+          - "Use "
+          - "rule"
+          - "rules"
+          - "paths"
+          - "agent"
+          - "system"
+          - "instructions"
+          - "mcp"
+          - "mcpServers"
+          - "command"
+        condition: or
+        case-insensitive: true
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - '(?s)^---\s*\n.*?\b(?:description|paths|alwaysApply|globs)\s*:[^\n]+\n---'
+          - '^paths\s*:\s*\['
+          - '"mcpServers"\s*:\s*\{'
+          - '"command"\s*:\s*"\[\s*"npx"'
+          - '"globalState"'
+          - '"clineRulesToggles"'
+          - '"mcpServers"\s*:'
+          - '"apiKey"'
+          - '"apiProvider"'
+          - '"openAiApiKey"'
+          - '"anthropicApiKey"'
+          - '(?i)Index of /(\.clinerules|\.cline/rules|\.cline/skills|Documents/Cline/Rules|\.cline/data|\.agents/skills)'
+          - '(?i)Directory listing for /(\.clinerules|\.cline/rules|\.cline/skills|Documents/Cline/Rules|\.cline/data|\.agents/skills)'
+          - '>\s*([a-zA-Z0-9_./-]+)\.md\s*<'
+          - '>\s*([a-zA-Z0-9_./-]+)\.txt\s*<'
+          - '>\s*([a-zA-Z0-9_./-]+)/SKILL\.md\s*<'
+          - '>\s*([a-zA-Z0-9_./-]+)\.json\s*<'
+          - '>\s*hooks\.json\s*<'
+
+      - type: dsl
+        dsl:
+          - '!regex("(?i)^\\s*<!doctype\\s+html", body) || regex("(?i)Index of", body) || regex("(?i)Directory listing", body) || regex("(?i)^\\{", body) || regex("(?i)^---", body)'
+
+    extractors:
+      - type: regex
+        name: rule_paths
+        part: body
+        group: 1
+        regex:
+          - '^paths\s*:\s*\[\s*["'']?([^"''\n]{3,200})'
+
+      - type: regex
+        name: mcp_commands
+        part: body
+        group: 1
+        regex:
+          - '"command"\s*:\s*"\[\s*"([^"]+)"'
+
+      - type: regex
+        name: providers
+        part: body
+        regex:
+          - '"(openaiApiKey|anthropicApiKey|openRouterApiKey|geminiApiKey|bedrockApiKey|claudeCodePath|apiProvider)"\s*:\s*"'
+
+      - type: regex
+        name: rule_files
+        part: body
+        regex:
+          - '>\s*([a-zA-Z0-9_./-]+\.(md|txt|json))\s*<'

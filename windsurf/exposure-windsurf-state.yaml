@@ -1,0 +1,136 @@
+id: exposure-windsurf-state
+
+info:
+  name: Windsurf - Storage.json + Workspace Storage + File History Exposure
+  author: cuongnm
+  severity: high
+  description: |
+    Windsurf stores telemetry identifiers (machineId,
+    macMachineId, devDeviceId) in `storage.json` under
+    globalStorage. These are persistent device fingerprints
+    that survive reinstalls.
+
+    Workspace storage contains per-project state.vscdb
+    SQLite databases with chat history and cached file
+    content. User/History contains historical file
+    snapshots that may contain secrets from any point
+    in time.
+  impact: |
+    Disclosure of persistent device identifiers enabling
+    cross-reinstall tracking. Historical file snapshots
+    may contain secrets from previous code states.
+  remediation: |
+    Block `storage.json`, `workspaceStorage/`, and
+    `History/` at the web server.
+  reference:
+    - https://docs.windsurf.com/
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N
+    cvss-score: 7.5
+    cwe-id: CWE-200
+  metadata:
+    verified: true
+    max-request: 10
+    vendor: codeium
+    product: windsurf
+  tags: exposure,info-leak,windsurf,codeium,storage,telemetry,machine-id,history,ai
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.config/Windsurf/User/globalStorage/storage.json"
+      - "{{BaseURL}}/Library/Application%20Support/Windsurf/User/globalStorage/storage.json"
+      - "{{BaseURL}}/.config/Windsurf/User/workspaceStorage/"
+      - "{{BaseURL}}/Library/Application%20Support/Windsurf/User/workspaceStorage/"
+      - "{{BaseURL}}/.config/Windsurf/User/History/"
+      - "{{BaseURL}}/Library/Application%20Support/Windsurf/User/History/"
+      - "{{BaseURL}}/.config/Windsurf/User/settings.json"
+      - "{{BaseURL}}/Library/Application%20Support/Windsurf/User/settings.json"
+      - "{{BaseURL}}/.codeium/windsurf/cache/"
+      - "{{BaseURL}}/tmp/.windsurf/"
+      - "{{BaseURL}}/temp/.windsurf/"
+      - "{{BaseURL}}/.config/Windsurf/logs/"
+      - "{{BaseURL}}/Library/Application%20Support/Windsurf/logs/"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - "windsurf"
+          - "Windsurf"
+          - "telemetry"
+          - "machineId"
+          - "macMachineId"
+          - "devDeviceId"
+          - "storage"
+          - "workspace"
+          - "history"
+          - "settings"
+          - "theme"
+          - "editor"
+          - "terminal"
+          - "extensions"
+          - " cascade"
+          - "Cascade"
+          - "codeium"
+        condition: or
+        case-insensitive: true
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - '"telemetry"\s*:\s*\{'
+          - '"machineId"\s*:\s*"[a-f0-9-]{36}"'
+          - '"macMachineId"\s*:\s*"[a-f0-9-]{36}"'
+          - '"devDeviceId"\s*:\s*"[a-f0-9-]{36}"'
+          - '"storageKey"\s*:\s*"[^"]+"'
+          - '"workspace"\s*:\s*"[^"]+"'
+          - '"workspaceName"\s*:\s*"[^"]+"'
+          - '"workspaceStorage"'
+          - 'ItemTable'
+          - 'SQLite format 3'
+          - '"theme"\s*:\s*"[^"]+"'
+          - '"editor fontSize"\s*:\s*\d+'
+          - '"terminal.integrated"'
+
+      - type: dsl
+        dsl:
+          - 'regex("(?i)^\\s*<!doctype\\s+html", body) || regex("(?i)^\\{", body) || regex("(?i)^\\[", body) || regex("(?i)SQLite format 3", body) || regex("(?i)Index of", body)'
+
+    extractors:
+      - type: regex
+        name: machine_ids
+        part: body
+        group: 1
+        regex:
+          - '"(machineId|macMachineId|devDeviceId)"\s*:\s*"([a-f0-9-]{36})"'
+
+      - type: regex
+        name: workspace_refs
+        part: body
+        group: 1
+        regex:
+          - '"(workspace|workspaceName|workspaceStorage)"\s*:\s*"([^"]+)"'
+
+      - type: regex
+        name: settings_keys
+        part: body
+        group: 1
+        regex:
+          - '"(editor\.|terminal\.|windsurf\.|cascade\.)[^"]*"'
+
+      - type: regex
+        name: file_inventory
+        part: body
+        regex:
+          - '>\s*([a-zA-Z0-9_./-]+)\s*<'

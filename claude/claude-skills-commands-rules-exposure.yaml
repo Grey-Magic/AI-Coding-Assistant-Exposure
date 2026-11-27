@@ -1,0 +1,36 @@
+# ============================================================
+# Nuclei config: Claude Code skills / commands / rules
+# What it covers: .claude/skills/<name>/SKILL.md,
+#                 .claude/commands/*.md, .claude/rules/*.md
+#                 definition files (instruction + prompt-eng
+#                 disclosure, allow-list fragments, script paths).
+# Severity     : medium (extractors can upgrade to high on
+#                 allowed-tools / endpoint matches)
+# Use:
+#   nuclei -config claude/claude-skills-commands-rules-exposure.yaml -t claude/ \
+#          -u https://target.example.com
+# ============================================================
+
+template-directory: claude
+custom-templates-directory: claude
+
+tags: claude-skills,claude-commands,claude-rules
+
+severity: critical,high,medium,low,info
+bulk-size: 25
+concurrency: 25
+rate-limit: 150
+timeout: 10
+retries: 1
+
+update-check: false
+stats: true
+stats-interval: 60
+silent: false
+verbose: false
+
+http:
+  - name: claude-rules
+    unsafe: false
+    redirect: false
+    max-redirects: 2

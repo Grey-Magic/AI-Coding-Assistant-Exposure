@@ -1,0 +1,176 @@
+id: exposure-gemini-data
+
+info:
+  name: Gemini CLI - Conversation History + Shadow Git Exposure
+  author: cuongnm
+  severity: high
+  description: |
+    Gemini CLI stores complete conversation transcripts in
+    `~/.gemini/tmp/<project_hash>/chats/` as plaintext JSON.
+    These contain every prompt, response, tool I/O, token
+    counts, and reasoning summaries.
+
+    Shadow Git repositories at `~/.gemini/history/<hash>/`
+    contain full file snapshots as Git objects — source code,
+    configs, everything the agent touched during checkpointing.
+
+    Shell history at `~/.gemini/tmp/<hash>/shell_history`
+    records every command the agent executed.
+  impact: |
+    Disclosure of complete conversation history including pasted
+    secrets, internal architecture, proprietary code, and user
+    intent. Shadow Git repos contain full project source code.
+    Shell history reveals internal tooling and infrastructure.
+  remediation: |
+    Block `.gemini/tmp/` and `.gemini/history/` at the web
+    server. Implement automatic conversation history cleanup.
+    Use `.geminiignore` to exclude sensitive files from
+    checkpointing.
+  reference:
+    - https://github.com/google-gemini/gemini-cli
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N
+    cvss-score: 7.5
+    cwe-id: CWE-200
+  metadata:
+    verified: true
+    max-request: 12
+    vendor: google
+    product: gemini-cli
+  tags: exposure,info-leak,gemini,conversation,history,shadow-git,transcripts,ai,forensics
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.gemini/tmp/"
+      - "{{BaseURL}}/.gemini/tmp/chats/"
+      - "{{BaseURL}}/.gemini/tmp/logs.json"
+      - "{{BaseURL}}/.gemini/tmp/shell_history"
+      - "{{BaseURL}}/.gemini/tmp/logs/"
+      - "{{BaseURL}}/.gemini/tmp/checkpoints/"
+      - "{{BaseURL}}/.gemini/tmp/plans/"
+      - "{{BaseURL}}/.gemini/tmp/otel/collector.log"
+      - "{{BaseURL}}/.gemini/tmp/otel/collector-gcp.log"
+      - "{{BaseURL}}/.gemini/tmp/images/"
+      - "{{BaseURL}}/.gemini/history/"
+      - "{{BaseURL}}/.gemini/history/HEAD"
+      - "{{BaseURL}}/.gemini/history/refs/"
+      - "{{BaseURL}}/.gemini/history/objects/"
+      - "{{BaseURL}}/.gemini/telemetry.log"
+      - "{{BaseURL}}/.gemini/tmp/otel/collector.log"
+      - "{{BaseURL}}/.gemini/tmp/images/"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - "gemini"
+          - "chat"
+          - "message"
+          - "role"
+          - "content"
+          - "user"
+          - "assistant"
+          - "tool"
+          - "prompt"
+          - "response"
+          - "token"
+          - "history"
+          - "checkpoint"
+          - "shell"
+          - "command"
+          - "plan"
+          - "log"
+          - "commit"
+          - "object"
+        condition: or
+        case-insensitive: true
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - '"role"\s*:\s*"(user|model|function|tool)"'
+          - '"content"\s*:\s*"[^"]{20,}"'
+          - '"parts"\s*:\s*\['
+          - '"text"\s*:\s*"[^"]{20,}"'
+          - '"functionCall"\s*:\s*\{'
+          - '"functionResponse"\s*:\s*\{'
+          - '"thought"\s*:\s*"[^"]{20,}"'
+          - '"tokenCount"\s*:\s*\d+'
+          - '"promptTokenCount"\s*:\s*\d+'
+          - '"candidatesTokenCount"\s*:\s*\d+'
+          - '"totalTokenCount"\s*:\s*\d+'
+          - '"sha"\s*:\s*"[0-9a-f]{40}"'
+          - '"tree"\s*:\s*"[0-9a-f]{40}"'
+          - '"commit"\s*:\s*"[0-9a-f]{40}"'
+          - '"ref"\s*:\s*"refs/[^"]+"'
+          - '"reflog"\s*:\s*"[^"]+"'
+          - '"gen_ai\.input\.messages"'
+          - '"gen_ai\.output\.messages"'
+          - '"gen_ai\.system_instructions"'
+          - '"telemetry\.logPrompts"'
+          - '"logPrompts"\s*:\s*(true|false)'
+          - '"enabled"\s*:\s*(true|false)'
+          - 'telemetry'
+          - 'collector'
+          - 'otel'
+          - 'traces'
+          - 'metrics'
+          - '>\s*logs\.json\s*<'
+          - '>\s*telemetry\.log\s*<'
+          - '>\s*collector-gcp\.log\s*<'
+          - '>\s*collector\.log\s*<'
+          - '(?i)Index of /(\.gemini/tmp|\.gemini/history)'
+          - '(?i)Directory listing for /(\.gemini/tmp|\.gemini/history)'
+          - '>\s*([a-zA-Z0-9_-]+)\.json\s*<'
+          - '>\s*shell_history\s*<'
+          - '>\s*HEAD\s*<'
+
+      - type: dsl
+        dsl:
+          - 'regex("(?i)^\\s*<!doctype\\s+html", body) || regex("(?i)Index of", body) || regex("(?i)Directory listing", body) || regex("(?i)^\\[", body) || regex("(?i)^\\{", body)'
+
+    extractors:
+      - type: regex
+        name: user_prompts
+        part: body
+        group: 1
+        regex:
+          - '"role"\s*:\s*"(user|human)"[^}]*"text"\s*:\s*"([^"]{10,500})"'
+
+      - type: regex
+        name: token_counts
+        part: body
+        group: 1
+        regex:
+          - '"(promptTokenCount|candidatesTokenCount|totalTokenCount)"\s*:\s*(\d+)'
+
+      - type: regex
+        name: git_refs
+        part: body
+        group: 1
+        regex:
+          - '"(ref|reflog)"\s*:\s*"([^"]+)"'
+
+      - type: regex
+        name: shell_commands
+        part: body
+        group: 1
+        regex:
+          - '(?:command|cmd|shell)\s*[:=]\s*"([^"]{5,200})"'
+
+      - type: regex
+        name: file_inventory
+        part: body
+        regex:
+          - '>\s*([a-zA-Z0-9_./-]+)\s*<'

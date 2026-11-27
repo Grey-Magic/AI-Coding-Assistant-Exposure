@@ -1,0 +1,23 @@
+# Nuclei config for Cline cline-temp exposure templates
+# Usage: nuclei -config cline/cline-temp-exposure.yaml -u http://target
+
+templates:
+  - cline/exposure-cline-temp.yaml
+
+# Tags to include (comma-separated)
+# tags: "exposure,cline-temp"
+
+# Rate limit (requests per second)
+rate-limit: 10
+
+# Disable update check
+duc: true
+
+# No color
+nc: true
+
+# Verbose
+# verbose: true
+
+# Enable/disable color output
+# no-color: false

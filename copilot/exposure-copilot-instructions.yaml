@@ -1,0 +1,162 @@
+id: exposure-copilot-instructions
+
+info:
+  name: GitHub Copilot - Instructions + Agents + Skills + Prompts Exposure
+  author: cuongnm
+  severity: high
+  description: |
+    GitHub Copilot reads instruction files from `.github/`
+    (project-scope) and `~/.copilot/` (user-scope). These
+    include `copilot-instructions.md`, path-scoped
+    `*.instructions.md`, custom agent profiles
+    `*.agent.md`, reusable prompts `*.prompt.md`, and
+    skill definitions with executable scripts.
+
+    Agent files can contain MCP server configurations
+    with embedded tokens. Skill scripts may contain
+    hardcoded credentials.
+  impact: |
+    Disclosure of project architecture, coding conventions,
+    internal API patterns, and potentially MCP credentials
+    embedded in agent definitions. Executable skill scripts
+    may contain hardcoded secrets.
+  remediation: |
+    Block `.github/agents/`, `.github/skills/`, and
+    `~/.copilot/agents/` at the web server. Review skill
+    scripts for hardcoded credentials before sharing.
+  reference:
+    - https://docs.github.com/en/copilot
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N
+    cvss-score: 7.5
+    cwe-id: CWE-200
+  metadata:
+    verified: true
+    max-request: 16
+    vendor: github
+    product: copilot
+  tags: exposure,info-leak,copilot,github,instructions,agents,skills,prompts,mcp,ai
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.github/copilot-instructions.md"
+      - "{{BaseURL}}/.github/instructions/"
+      - "{{BaseURL}}/.github/agents/"
+      - "{{BaseURL}}/.github/prompts/"
+      - "{{BaseURL}}/.github/skills/"
+      - "{{BaseURL}}/.github/copilot/settings.json"
+      - "{{BaseURL}}/.github/copilot/settings.local.json"
+      - "{{BaseURL}}/.github/hooks/"
+      - "{{BaseURL}}/.copilot/copilot-instructions.md"
+      - "{{BaseURL}}/.copilot/instructions/"
+      - "{{BaseURL}}/.copilot/agents/"
+      - "{{BaseURL}}/.copilot/skills/"
+      - "{{BaseURL}}/.copilot/hooks/"
+      - "{{BaseURL}}/AGENTS.md"
+      - "{{BaseURL}}/CLAUDE.md"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - "copilot"
+          - "Copilot"
+          - "github"
+          - "GitHub"
+          - "instruction"
+          - "agent"
+          - "skill"
+          - "prompt"
+          - "hook"
+          - "command"
+          - "model"
+          - "tools"
+          - "mcp"
+          - "mcpServers"
+          - "applyTo"
+          - "excludeAgent"
+          - "user-invocable"
+          - "allowed-tools"
+          - "handoffs"
+          - "AGENTS"
+          - "CLAUDE"
+        condition: or
+        case-insensitive: true
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - '(?s)^---\s*\n.*?\b(applyTo|excludeAgent|trigger)\s*:[^\n]+\n---'
+          - '"name"\s*:\s*"[^"]+"'
+          - '"description"\s*:\s*"[^"]+"'
+          - '"tools"\s*:\s*\['
+          - '"model"\s*:\s*"[^"]+"'
+          - '"mcp-servers"\s*:\s*\{'
+          - '"handoffs"\s*:\s*\['
+          - '"allowed-tools"\s*:\s*\['
+          - '"user-invocable"\s*:\s*(true|false)'
+          - '"argument-hint"\s*:\s*"[^"]+"'
+          - '"disable-model-invocation"\s*:\s*(true|false)'
+          - '"license"\s*:\s*"[^"]+"'
+          - 'applyTo\s*:\s*"[*{]'
+          - 'excludeAgent\s*:\s*"[^"]+"'
+          - 'scripts/'
+          - 'references/'
+          - 'assets/'
+          - '(?i)Index of /(\.github|\.copilot)'
+          - '(?i)Directory listing for /(\.github|\.copilot)'
+          - '>\s*([a-zA-Z0-9_-]+)\.agent\.md\s*<'
+          - '>\s*([a-zA-Z0-9_-]+)\.instructions\.md\s*<'
+          - '>\s*([a-zA-Z0-9_-]+)\.prompt\.md\s*<'
+          - '>\s*SKILL\.md\s*<'
+          - '>\s*([a-zA-Z0-9_-]+)\.json\s*<'
+
+      - type: dsl
+        dsl:
+          - 'regex("(?i)^\\s*<!doctype\\s+html", body) || regex("(?i)Index of", body) || regex("(?i)Directory listing", body) || regex("(?i)^---", body) || regex("(?i)^\\{", body)'
+
+    extractors:
+      - type: regex
+        name: agent_names
+        part: body
+        group: 1
+        regex:
+          - '"name"\s*:\s*"([^"]+)"'
+
+      - type: regex
+        name: mcp_in_agents
+        part: body
+        group: 1
+        regex:
+          - '"mcp-servers"\s*:\s*\{([^}]+)\}'
+
+      - type: regex
+        name: internal_refs
+        part: body
+        group: 1
+        regex:
+          - '(https?://[a-zA-Z0-9._-]+(?:internal|staging|dev|prod|corp)[a-zA-Z0-9._/-]*)'
+
+      - type: regex
+        name: secrets_in_content
+        part: body
+        group: 1
+        regex:
+          - '(sk-[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{20,}|gho_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})'
+
+      - type: regex
+        name: file_inventory
+        part: body
+        regex:
+          - '>\s*([a-zA-Z0-9_./-]+)\s*<'

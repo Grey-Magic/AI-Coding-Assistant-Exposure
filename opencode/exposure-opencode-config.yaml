@@ -1,0 +1,245 @@
+id: exposure-opencode-config
+
+info:
+  name: OpenCode - opencode.json, AGENTS.md and .opencode/ Project Rules Exposure
+  author: cuongnm
+  severity: high
+  description: |
+    OpenCode reads project-scope configuration and rule files
+    from:
+
+      1. **`opencode.json` / `opencode.jsonc`** at the project
+         root (highest precedence among standard configs;
+         contains `provider`, `model`, `mcp`, `permission`,
+         `agent`, `mode`, `plugin`, `server`, `command`,
+         `instructions`)
+
+      2. **`.opencode/opencode.json` / `.opencode/opencode.jsonc`**
+         (project-scope config inside the `.opencode/` dir)
+
+      3. **`.opencode/agents/*.md`** (subagent definitions
+         with YAML frontmatter: `name`, `description`,
+         `model`, `tools`, `permission`, `prompt`)
+
+      4. **`.opencode/commands/*.md`** (slash commands with
+         frontmatter: `name`, `description`, `agent`, `model`,
+         `template`)
+
+      5. **`.opencode/skills/<n>/SKILL.md`** (skill definitions
+         with `name`, `description`, `paths`, `model`)
+
+      6. **`.opencode/package.json` / `package-lock.json`**
+         (npm plugin dependencies; the loader installs
+         `@opencode-ai/plugin@VERSION --exact` on first use
+         and writes a `package.json` if missing)
+
+      7. **`AGENTS.md`, `AGENTS.local.md`, `CLAUDE.md`,
+         `GEMINI.md`** at the project root (cross-tool
+         standard rule files)
+
+    Severity is high: the disclosure is a high-confidence
+    fingerprint of OpenCode usage and routinely contains
+    the team's coding standards, internal API patterns,
+    business rules, and provider/model configuration.
+  impact: |
+    Disclosure of the team's OpenCode configuration
+    (providers, models, MCP servers, permission rules,
+    enabled plugins, server config) and the OpenCode rule
+    set (coding conventions, internal API patterns, business
+    logic, security rules, naming standards, build commands,
+    references to internal automation).
+  remediation: |
+    Block `opencode.json`, `opencode.jsonc`, `.opencode/`,
+    `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` at the web server,
+    reverse proxy, or CDN. Do not serve repository roots over
+    HTTP. Static site generators must exclude these from
+    publish output.
+  reference:
+    - https://opencode.ai/docs/config/
+    - https://opencode.ai/docs/agents/
+    - https://opencode.ai/docs/commands/
+    - https://opencode.ai/docs/skills/
+    - https://github.com/sst/opencode/blob/main/packages/opencode/src/config/config.ts
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N
+    cvss-score: 7.5
+    cwe-id: CWE-200
+  metadata:
+    verified: true
+    max-request: 32
+    vendor: sst
+    product: opencode
+    shodan-query: http.html:".opencode"
+  tags: exposure,info-leak,opencode,sst,opencode-config,AGENTS-md,skills,agents,commands,mcp,ai,instructions
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/opencode.json"
+      - "{{BaseURL}}/opencode.jsonc"
+      - "{{BaseURL}}/AGENTS.md"
+      - "{{BaseURL}}/AGENTS.local.md"
+      - "{{BaseURL}}/CLAUDE.md"
+      - "{{BaseURL}}/GEMINI.md"
+      - "{{BaseURL}}/.opencode/opencode.json"
+      - "{{BaseURL}}/.opencode/opencode.jsonc"
+      - "{{BaseURL}}/.opencode/agents/"
+      - "{{BaseURL}}/.opencode/agents/index.md"
+      - "{{BaseURL}}/.opencode/agents/code-reviewer.md"
+      - "{{BaseURL}}/.opencode/agents/autopilot.md"
+      - "{{BaseURL}}/.opencode/commands/"
+      - "{{BaseURL}}/.opencode/commands/index.md"
+      - "{{BaseURL}}/.opencode/commands/release.md"
+      - "{{BaseURL}}/.opencode/commands/hunt.md"
+      - "{{BaseURL}}/.opencode/skills/"
+      - "{{BaseURL}}/.opencode/skills/index.md"
+      - "{{BaseURL}}/.opencode/skills/code-review/SKILL.md"
+      - "{{BaseURL}}/.opencode/package.json"
+      - "{{BaseURL}}/.opencode/package-lock.json"
+      - "{{BaseURL}}/.opencode/AGENTS.md"
+      - "{{BaseURL}}/.config/opencode/opencode.json"
+      - "{{BaseURL}}/.config/opencode/opencode.jsonc"
+      - "{{BaseURL}}/.config/opencode/config.json"
+      - "{{BaseURL}}/.config/opencode/tui.json"
+      - "{{BaseURL}}/.config/opencode/AGENTS.md"
+      - "{{BaseURL}}/.config/opencode/agents/"
+      - "{{BaseURL}}/.config/opencode/commands/"
+      - "{{BaseURL}}/.config/opencode/skills/"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - "opencode"
+          - "OpenCode"
+          - "anthropic"
+          - "openai"
+          - "claude"
+          - "gpt-4"
+          - "agent"
+          - "skill"
+          - "command"
+          - "mcp"
+          - "mcpServers"
+          - "provider"
+          - "model"
+          - "permission"
+          - "alwaysApply"
+          - "globs"
+          - "description"
+          - "name"
+          - "tools"
+          - "plugin"
+          - "server"
+          - "AGENTS.md"
+          - "CLAUDE.md"
+          - "GEMINI.md"
+          - "@opencode-ai/plugin"
+        condition: or
+        case-insensitive: true
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - '(?s)^---\s*\n.*?\b(?:description|alwaysApply|globs|model|tools|paths|disable-model-invocation)\s*:[^\n]+\n---'
+          - '^alwaysApply\s*:\s*(true|false)'
+          - '^globs\s*:\s*\['
+          - '"mcpServers"\s*:\s*\{'
+          - '"provider"\s*:\s*"[^"]+"'
+          - '"model"\s*:\s*"[^"]+"'
+          - '"mode"\s*:\s*"(primary|subagent|all)"'
+          - '"isolation"\s*:\s*"worktree"'
+          - '"@opencode-ai/plugin"'
+          - '"opencode-helicone-session"'
+          - '"opencode-wakatime"'
+          - '"plugin"\s*:\s*\['
+          - '"permission"\s*:\s*\{'
+          - '"allow"\s*:\s*\['
+          - '"deny"\s*:\s*\['
+          - '"ask"\s*:\s*\['
+          - '"server"\s*:\s*\{'
+          - '"hostname"\s*:\s*"(127\.0\.0\.1|localhost)"'
+          - '"port"\s*:\s*\d+'
+          - '"instructions"\s*:\s*\['
+          - '"commands"\s*:\s*\{'
+          - '"\$schema"\s*:\s*"https?://opencode\.ai'
+          - 'api[_-]?key|sk-(ant-|proj-|or-v1|cp-)?[A-Za-z0-9_-]{15,}'
+          - '\$env:[A-Z_][A-Z0-9_]+'
+          - '(?i)Index of /(\.opencode|\.opencode/(agents|commands|skills|workflows|hooks))'
+          - '(?i)Directory listing for /(\.opencode|\.opencode/(agents|commands|skills|workflows|hooks))'
+          - '>\s*([a-zA-Z0-9_./-]+)\.md\s*<'
+          - '>\s*([a-zA-Z0-9_./-]+)/SKILL\.md\s*<'
+          - '>\s*([a-zA-Z0-9_./-]+)\.jsonc?\s*<'
+          - '>\s*AGENTS\.md\s*<'
+          - '>\s*CLAUDE\.md\s*<'
+          - '>\s*GEMINI\.md\s*<'
+          - '>\s*package\.json\s*<'
+          - '>\s*package-lock\.json\s*<'
+
+      - type: dsl
+        dsl:
+          - '!regex("(?i)^\\s*<!doctype\\s+html", body) || regex("(?i)Index of", body) || regex("(?i)Directory listing", body) || regex("(?i)^---", body) || regex("(?i)^\\{", body)'
+
+    extractors:
+      - type: regex
+        name: rule_name
+        part: body
+        group: 1
+        regex:
+          - '^description\s*:\s*["'']?([^"''\n]{4,200})'
+
+      - type: regex
+        name: rule_always_apply
+        part: body
+        regex:
+          - '^alwaysApply\s*:\s*(true|false)'
+
+      - type: regex
+        name: globs
+        part: body
+        group: 1
+        regex:
+          - '^globs\s*:\s*\[\s*["'']?([^"''\n]{3,200})'
+
+      - type: regex
+        name: mcp_commands
+        part: body
+        group: 1
+        regex:
+          - '"command"\s*:\s*"\[?\s*"([^"]+)"'
+
+      - type: regex
+        name: providers
+        part: body
+        group: 1
+        regex:
+          - '"(anthropic|openai|openrouter|google|groq|together|fireworks|deepseek|minimax|minimax-cn|minimax-ai|mistral|cohere|replicate|perplexity|tokensrouter)"\s*:\s*\{'
+
+      - type: regex
+        name: env_keys
+        part: body
+        regex:
+          - '\$env:([A-Z_][A-Z0-9_]+)'
+
+      - type: regex
+        name: permissions
+        part: body
+        group: 1
+        regex:
+          - '"(read|edit|bash|grep|glob|list|webfetch|websearch|todowrite|todoread|task|external_directory|lsp|skill|question|doom_loop)"\s*:\s*"(allow|ask|deny)"'
+
+      - type: regex
+        name: file_inventory
+        part: body
+        regex:
+          - '>\s*([a-zA-Z0-9_./-]+)\s*<'

@@ -1,0 +1,128 @@
+id: exposure-copilot-system
+
+info:
+  name: GitHub Copilot - Managed Settings + Enterprise Config Exposure
+  author: cuongnm
+  severity: medium
+  description: |
+    GitHub Copilot supports enterprise-managed settings via
+    MDM/file-based configuration at system-level paths.
+    These contain organization-wide policies, content
+    exclusions, and team mappings.
+  impact: |
+    Disclosure of enterprise security policies, content
+    exclusion rules, and team structure.
+  remediation: |
+    Block system-level Copilot directories at the web server.
+  reference:
+    - https://docs.github.com/en/copilot
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N
+    cvss-score: 5.3
+    cwe-id: CWE-200
+  metadata:
+    verified: true
+    max-request: 8
+    vendor: github
+    product: copilot
+  tags: exposure,info-leak,copilot,github,managed,enterprise,policies,ai
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/etc/github-copilot/managed-settings.json"
+      - "{{BaseURL}}/Library/Application%20Support/GitHubCopilot/managed-settings.json"
+      - "{{BaseURL}}/.github/copilot-config.yml"
+      - "{{BaseURL}}/.github/copilot/settings.json"
+      - "{{BaseURL}}/.copilot/extensions/"
+      - "{{BaseURL}}/.copilot/installed-plugins/"
+      - "{{BaseURL}}/.copilot/plugin-data/"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - "copilot"
+          - "Copilot"
+          - "github"
+          - "GitHub"
+          - "managed"
+          - "enterprise"
+          - "policy"
+          - "policies"
+          - "settings"
+          - "exclusions"
+          - "content"
+          - "teams"
+          - "mappings"
+          - "permissions"
+          - "restrictions"
+          - "extensions"
+          - "plugins"
+        condition: or
+        case-insensitive: true
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - '"managed"\s*:\s*(true|false)'
+          - '"enterprise"\s*:\s*\{'
+          - '"policies"\s*:\s*\['
+          - '"contentExclusions"\s*:\s*\['
+          - '"teamMappings"\s*:\s*\{'
+          - '"permissions"\s*:\s*\{'
+          - '"restrictions"\s*:\s*\['
+          - '"allowedModels"\s*:\s*\['
+          - '"blockedModels"\s*:\s*\['
+          - '"enabledFeatures"\s*:\s*\['
+          - '"disabledFeatures"\s*:\s*\['
+          - '"organization"'
+          - '"tenant"'
+          - '"admin"'
+          - '(?i)Index of /(etc/github-copilot|Library/Application Support/GitHubCopilot)'
+          - '(?i)Directory listing for /(etc/github-copilot|Library/Application Support/GitHubCopilot)'
+          - '>\s*managed-settings\.json\s*<'
+          - '>\s*copilot-config\.yml\s*<'
+          - '>\s*([a-zA-Z0-9_-]+)\.json\s*<'
+
+      - type: dsl
+        dsl:
+          - 'regex("(?i)^\\s*<!doctype\\s+html", body) || regex("(?i)Index of", body) || regex("(?i)Directory listing", body) || regex("(?i)^\\{", body) || regex("(?i)^\\[", body) || regex("(?i)^---", body)'
+
+    extractors:
+      - type: regex
+        name: policy_data
+        part: body
+        group: 1
+        regex:
+          - '"(policies|contentExclusions|teamMappings|restrictions)"\s*:\s*([^\]]+\])'
+
+      - type: regex
+        name: enterprise_config
+        part: body
+        group: 1
+        regex:
+          - '"(organization|tenant|admin)"\s*:\s*"([^"]+)"'
+
+      - type: regex
+        name: feature_flags
+        part: body
+        group: 1
+        regex:
+          - '"(enabledFeatures|disabledFeatures|allowedModels|blockedModels)"\s*:\s*([^\]]+\])'
+
+      - type: regex
+        name: file_inventory
+        part: body
+        regex:
+          - '>\s*([a-zA-Z0-9_./-]+)\s*<'

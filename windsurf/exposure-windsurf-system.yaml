@@ -1,0 +1,127 @@
+id: exposure-windsurf-system
+
+info:
+  name: Windsurf - System-Level Rules + Server Paths Exposure
+  author: cuongnm
+  severity: medium
+  description: |
+    Windsurf supports system-level rules managed by IT/MDM
+    at `/etc/windsurf/rules/` (Linux/WSL),
+    `/Library/Application Support/Windsurf/rules/` (macOS),
+    and `C:\ProgramData\Windsurf\rules\` (Windows).
+
+    The Windsurf server directory at `~/.windsurf-server/`
+    may contain remote session data and SSH connection
+    details.
+  impact: |
+    Disclosure of enterprise security policies and
+    organizational coding standards. Remote server paths
+    may expose internal infrastructure details.
+  remediation: |
+    Block system-level Windsurf directories at the web
+    server. Restrict access to `~/.windsurf-server/`.
+  reference:
+    - https://docs.windsurf.com/
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N
+    cvss-score: 5.3
+    cwe-id: CWE-200
+  metadata:
+    verified: true
+    max-request: 8
+    vendor: codeium
+    product: windsurf
+  tags: exposure,info-leak,windsurf,codeium,system,rules,server,enterprise,ai
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/etc/windsurf/rules/"
+      - "{{BaseURL}}/etc/windsurf/rules/security.md"
+      - "{{BaseURL}}/etc/devin/rules/"
+      - "{{BaseURL}}/etc/devin/rules/security.md"
+      - "{{BaseURL}}/Library/Application%20Support/Windsurf/rules/"
+      - "{{BaseURL}}/Library/Application%20Support/Windsurf/rules/security.md"
+      - "{{BaseURL}}/Library/Application%20Support/Devin/rules/"
+      - "{{BaseURL}}/Library/Application%20Support/Devin/rules/security.md"
+      - "{{BaseURL}}/.windsurf-server/"
+      - "{{BaseURL}}/.windsurf/"
+      - "{{BaseURL}}/.windsurf/workflows/"
+      - "{{BaseURL}}/.windsurf/workflows/deploy.md"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - "windsurf"
+          - "Windsurf"
+          - "rule"
+          - "rules"
+          - "security"
+          - "policy"
+          - "enterprise"
+          - "admin"
+          - "server"
+          - "remote"
+          - "ssh"
+          - "workflow"
+          - "deploy"
+          - "restriction"
+        condition: or
+        case-insensitive: true
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - '(?s)^---\s*\n.*?\btrigger\s*:'
+          - 'rule\s*:\s*"[^"]+"'
+          - 'policy\s*:\s*"[^"]+"'
+          - 'restriction\s*:\s*"[^"]+"'
+          - 'admin\s*:\s*(true|false)'
+          - 'enterprise'
+          - 'managed'
+          - 'ssh'
+          - 'remote'
+          - 'server'
+          - 'host\s*:\s*"[^"]+"'
+          - 'port\s*:\s*\d+'
+          - '(?i)Index of /(etc/windsurf|etc/devin|Library/Application Support/Windsurf|Library/Application Support/Devin|\.windsurf-server)'
+          - '(?i)Directory listing for /(etc/windsurf|etc/devin|Library/Application Support/Windsurf|Library/Application Support/Devin|\.windsurf-server)'
+          - '>\s*([a-zA-Z0-9_-]+)\.md\s*<'
+          - '>\s*([a-zA-Z0-9_-]+)\.json\s*<'
+          - '>\s*([a-zA-Z0-9_-]+)\.toml\s*<'
+
+      - type: dsl
+        dsl:
+          - 'regex("(?i)^\\s*<!doctype\\s+html", body) || regex("(?i)Index of", body) || regex("(?i)Directory listing", body) || regex("(?i)^---", body) || regex("(?i)^\\{", body)'
+
+    extractors:
+      - type: regex
+        name: rule_names
+        part: body
+        group: 1
+        regex:
+          - '(?:name|rule|policy)\s*[:=]\s*"([^"]+)"'
+
+      - type: regex
+        name: server_refs
+        part: body
+        group: 1
+        regex:
+          - '"(host|server|remote|ssh)"\s*[:=]\s*"([^"]+)"'
+
+      - type: regex
+        name: file_inventory
+        part: body
+        regex:
+          - '>\s*([a-zA-Z0-9_./-]+)\s*<'

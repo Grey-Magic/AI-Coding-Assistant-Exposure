@@ -1,0 +1,181 @@
+id: exposure-cursor-plugin-marketplace
+
+info:
+  name: Cursor IDE - .cursor-plugin/, marketplace.json, plugin.json Exposure
+  author: cuongnm
+  severity: high
+  description: |
+    Cursor Plugin is a packaging format for distributing
+    rules, skills, agents, commands, MCP servers, and hooks
+    as a unit via the Cursor Marketplace. Two manifests:
+
+      1. **`.cursor-plugin/plugin.json`** — per-plugin manifest
+         at the plugin root. Required for Cursor Plugins
+         (Cursor-specific). Contains plugin name, version,
+         author, homepage, repository, license, keywords, logo,
+         and component paths.
+
+      2. **`.cursor-plugin/marketplace.json`** — multi-plugin
+         marketplace manifest. Lists every plugin in the
+         repository with name, source path, version, author,
+         description, category, tags, and component paths.
+         Disclosing the marketplace catalog reveals the team's
+         custom plugin inventory, owner metadata, version
+         pins, and the internal repositories the plugins live
+         in.
+
+    Both files are frequently committed to git (the
+    marketplace catalog is a public-by-design discovery file)
+    and routinely exposed when a working directory is served
+    over HTTP. The `plugin.json` file at the plugin root
+    also serves as a high-confidence fingerprint of Cursor
+    Plugin usage.
+
+    Cursor also supports the cross-tool **Agent Plugins open
+    standard** (manifest at the plugin root named
+    `plugin.json`, packaging skills and MCP servers). Both
+    formats are detected here.
+  impact: |
+    Recon into the team's custom automation tooling (plugin
+    inventory, owners, repos, versions, components), disclosure
+    of the rules/skills/agents/hooks/MCP config the plugin
+    bundles, and the registry of marketplace sources the
+    team trusts.
+  remediation: |
+    Block `.cursor-plugin/`, `plugin.json` (when at a plugin
+    root), `.cursor-plugins/`, and `marketplace.json` at the
+    web server or CDN.
+  reference:
+    - https://cursor.com/docs/reference/plugins
+    - https://cursor.com/docs/plugins
+    - https://github.com/prisma/cursor-plugin/blob/main/.cursor/cursor-guide.md
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N
+    cvss-score: 7.5
+    cwe-id: CWE-200
+  metadata:
+    verified: true
+    max-request: 6
+    vendor: anysphere
+    product: cursor
+  tags: exposure,info-leak,cursor,cursor-plugin,marketplace,plugin,ai,extensions,agents,skills,commands
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.cursor-plugin/plugin.json"
+      - "{{BaseURL}}/.cursor-plugin/marketplace.json"
+      - "{{BaseURL}}/.cursor-plugin/"
+      - "{{BaseURL}}/.cursor-plugins/marketplace.json"
+      - "{{BaseURL}}/.cursor-plugins/"
+      - "{{BaseURL}}/plugin.json"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - "cursor"
+          - "Cursor"
+          - "plugin"
+          - "Plugin"
+          - "marketplace"
+          - "Marketplace"
+          - "name"
+          - "version"
+          - "author"
+          - "rules"
+          - "skills"
+          - "agents"
+          - "commands"
+          - "hooks"
+          - "mcp"
+          - "mcpServers"
+          - "anthropic"
+          - "openai"
+          - "claude"
+          - "AGENTS.md"
+          - "CLAUDE.md"
+          - "GEMINI.md"
+        condition: or
+        case-insensitive: true
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - '"pluginRoot"\s*:\s*"[^"]+"'
+          - '"source"\s*:\s*"([^"]+)"'
+          - '"owner"\s*:\s*\{'
+          - '"plugins"\s*:\s*\['
+          - '"marketplaces"\s*:\s*\{'
+          - '"primaryColor"\s*:\s*"#'
+          - '"mcpServers"\s*:\s*[\[\{]'
+          - '"hooks"\s*:\s*[\{\[]'
+          - '"author"\s*:\s*\{'
+          - '"version"\s*:\s*"[0-9]+\.[0-9]+\.[0-9]+'
+          - '"email"\s*:\s*"[^"@]+@[^"]+"'
+          - '"description"\s*:\s*"[^"]{1,160}"'
+          - '"name"\s*:\s*"[a-z0-9_-]{1,80}"'
+          - '(?i)Index of /(\.cursor-plugin|\.cursor-plugins)'
+          - '(?i)Directory listing for /(\.cursor-plugin|\.cursor-plugins)'
+          - '>\s*plugin\.json\s*<'
+          - '>\s*marketplace\.json\s*<'
+
+      - type: dsl
+        dsl:
+          - '!regex("(?i)^\\s*<!doctype\\s+html", body) || regex("(?i)Index of", body) || regex("(?i)Directory listing", body) || regex("(?i)^\\{", body)'
+
+    extractors:
+      - type: regex
+        name: plugin_name
+        part: body
+        group: 1
+        regex:
+          - '"name"\s*:\s*"([a-z0-9_-]{1,80})"'
+
+      - type: regex
+        name: plugin_version
+        part: body
+        group: 1
+        regex:
+          - '"version"\s*:\s*"([0-9]+\.[0-9]+\.[0-9]+[^"]*)"'
+
+      - type: regex
+        name: owner_email
+        part: body
+        group: 1
+        regex:
+          - '"email"\s*:\s*"([^"@]+@[^"]+)"'
+
+      - type: regex
+        name: plugin_sources
+        part: body
+        regex:
+          - '"source"\s*:\s*"([^"]+)"'
+
+      - type: regex
+        name: plugin_repos
+        part: body
+        regex:
+          - '"repo"\s*:\s*"([^"]+)"'
+
+      - type: regex
+        name: hook_events
+        part: body
+        regex:
+          - '"(sessionStart|sessionEnd|preToolUse|postToolUse|subagentStart|subagentStop|beforeShellExecution|afterShellExecution|afterMCPExecution|afterFileEdit|preCompact|stop|beforeTabFileRead|afterTabFileEdit|workspaceOpen)"\s*:\s*\['
+
+      - type: regex
+        name: file_inventory
+        part: body
+        regex:
+          - '>\s*([a-zA-Z0-9_./-]+)\s*<'

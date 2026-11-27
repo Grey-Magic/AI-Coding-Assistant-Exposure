@@ -1,0 +1,35 @@
+# ============================================================
+# Nuclei config: ALL Claude Code exposure templates (11)
+# What it covers: every Claude-Code-specific template in this
+#                 repo: CLAUDE.md, hooks, skills/commands/rules,
+#                 user-scope tree, .claude.json, transcripts/
+#                 memory, CLI data stores, workflows/plugins,
+#                 output styles, agent memory.
+# Use:
+#   nuclei -config claude/claude-exposure-all.yaml -t claude/ \
+#          -u https://target.example.com
+# ============================================================
+
+template-directory: claude
+custom-templates-directory: claude
+
+tags: claude,claude-md,claude-hooks,claude-skills,claude-commands,claude-rules,claude-json,claude-transcripts,claude-memory,claude-userscope,claude-workflows,claude-plugins,claude-output-styles,claude-agent-memory,claude-history,claude-file-history,claude-plans,claude-debug,claude-tool-results,claude-marketplace,claude-swarm,claude-ipc,claude-todos,claude-coordinator,claude-agents,claude-lsp,claude-monitors,claude-themes,claude-managed,exposure,info-leak,rce-footgun
+
+severity: critical,high,medium,low,info
+bulk-size: 25
+concurrency: 25
+rate-limit: 150
+timeout: 10
+retries: 1
+
+update-check: false
+stats: true
+stats-interval: 60
+silent: false
+verbose: false
+
+http:
+  - name: claude-all
+    unsafe: false
+    redirect: false
+    max-redirects: 2

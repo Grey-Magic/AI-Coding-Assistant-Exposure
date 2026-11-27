@@ -1,0 +1,33 @@
+# ============================================================
+# Nuclei config: OpenCode - ALL exposure templates (master)
+# What it covers: every OpenCode surface — config, plugins/tools,
+#                 SQLite state.vscdb, state+cache, app-data,
+#                 cross-tool.
+# Use:
+#   nuclei -config opencode/opencode-exposure-all.yaml -t opencode/ \
+#          -u https://target.example.com
+# ============================================================
+
+template-directory: opencode
+custom-templates-directory: opencode
+
+tags: opencode,sst,opencode-config,AGENTS-md,opencode-plugins,opencode-tools,opencode-modes,opencode-themes,sqlite,opencode-db,chat-history,credentials,oauth,tokens,state,cache,prompt-history,frecency,ui-state,models,auth,api-key,session-diff,snapshot,tool-output,cross-tool,claude,codex,ai,automations,forensics,privacy,internal-source,filesystem-recon,usage-pattern,security-policy
+
+severity: critical,high,medium,low,info
+bulk-size: 25
+concurrency: 25
+rate-limit: 150
+timeout: 10
+retries: 1
+
+update-check: false
+stats: true
+stats-interval: 60
+silent: false
+verbose: false
+
+http:
+  - name: opencode-all
+    unsafe: false
+    redirect: false
+    max-redirects: 2

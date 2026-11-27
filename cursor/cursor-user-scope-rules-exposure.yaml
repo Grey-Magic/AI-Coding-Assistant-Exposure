@@ -1,0 +1,37 @@
+# ============================================================
+# Nuclei config: Cursor IDE - User-Scope Rules + Cross-Tool
+#                Skill Discovery
+# What it covers: ~/.cursor/skills/, ~/.cursor/agents/,
+#                 ~/.cursor/commands/, ~/.cursor/rules/,
+#                 ~/.agents/skills/, ~/.agents/agents/,
+#                 .claude/skills/, .claude/agents/,
+#                 .codex/skills/, .codex/agents/.
+# Severity     : medium
+# Use:
+#   nuclei -config cursor/cursor-user-scope-rules-exposure.yaml -t cursor/ \
+#          -u https://target.example.com
+# ============================================================
+
+template-directory: cursor
+custom-templates-directory: cursor
+
+tags: cursor,user-scope,skills,subagents,commands,rules,claude,codex,ai,automations
+
+severity: critical,high,medium,low,info
+bulk-size: 25
+concurrency: 25
+rate-limit: 150
+timeout: 10
+retries: 1
+
+update-check: false
+stats: true
+stats-interval: 60
+silent: false
+verbose: false
+
+http:
+  - name: cursor-user-scope-rules
+    unsafe: false
+    redirect: false
+    max-redirects: 2

@@ -1,0 +1,188 @@
+id: exposure-windsurf-rules
+
+info:
+  name: Windsurf - .windsurfrules, .windsurf/rules and Cascade Memories Exposure
+  author: cuongnm
+  severity: high
+  description: |
+    Windsurf (by Codeium) reads project rules from
+    `.windsurfrules` (legacy single file at the repo root) and
+    `.windsurf/rules/` (modern multi-file format with YAML
+    frontmatter controlling activation mode: `always_on`,
+    `glob`, `model_decision`, `manual`). Windsurf also reads
+    `AGENTS.md` (cross-tool standard) and the same
+    `.devin/rules/` path (Devin Desktop preferred location
+    that takes precedence over `.windsurf/rules/`).
+
+    Windsurf also has an auto-generated-memory subsystem
+    ("Cascade Memories") at
+    `~/.codeium/windsurf/memories/` — including the global
+    `global_rules.md` (6,000-char limit) and per-workspace
+    memory files. These are written by Cascade during sessions
+    and frequently contain internal endpoint names, business
+    logic, and architectural notes.
+
+    System-level rules (managed by IT/MDM) live at
+    `/etc/windsurf/rules/*.md` (Linux/WSL),
+    `/Library/Application Support/Windsurf/rules/*.md`
+    (macOS), and `C:\ProgramData\Windsurf\rules\*.md`
+    (Windows).
+
+    Severity is high: the disclosure is a high-confidence
+    fingerprint of Windsurf usage and routinely contains
+    coding conventions, internal API patterns, and
+    architectural decisions.
+  impact: |
+    Disclosure of the Windsurf rule set: coding conventions,
+    internal API patterns, business logic, security rules,
+    naming standards, build commands, and references to
+    internal automation. Disclosure of Cascade's auto-
+    generated memory bank (frequently includes internal
+    endpoints, decisions, and architecture notes the
+    developer thought would be private to the workspace).
+  remediation: |
+    Block `.windsurfrules`, `.windsurf/`, `.devin/`,
+    `AGENTS.md`, `~/.codeium/windsurf/`, `/etc/windsurf/`
+    (and macOS/Windows equivalents) at the web server or
+    reverse proxy. Static site generators must exclude these
+    from publish output.
+  reference:
+    - https://docs.devin.ai/windsurf/plugins/cascade/memories
+    - https://docs.devin.ai/desktop/cascade/memories
+    - https://docs.windsurf.com/
+    - https://baeseokjae.github.io/posts/windsurf-memories-guide-2026/
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N
+    cvss-score: 7.5
+    cwe-id: CWE-200
+  metadata:
+    verified: true
+    max-request: 14
+    vendor: codeium
+    product: windsurf
+    shodan-query: http.html:".windsurfrules"
+  tags: exposure,info-leak,windsurf,codeium,cascade,.windsurfrules,windsurf-rules,ai,instructions,memories,agents-md,devin
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.windsurfrules"
+      - "{{BaseURL}}/.windsurf/"
+      - "{{BaseURL}}/.windsurf/rules/"
+      - "{{BaseURL}}/.windsurf/rules/index.md"
+      - "{{BaseURL}}/.windsurf/rules/coding.md"
+      - "{{BaseURL}}/.windsurf/rules/testing.md"
+      - "{{BaseURL}}/.windsurf/rules/security.md"
+      - "{{BaseURL}}/.windsurf/rules/frontend.md"
+      - "{{BaseURL}}/.devin/"
+      - "{{BaseURL}}/.devin/rules/"
+      - "{{BaseURL}}/.devin/rules/index.md"
+      - "{{BaseURL}}/.devin/rules/coding.md"
+      - "{{BaseURL}}/.codeium/windsurf/memories/"
+      - "{{BaseURL}}/.codeium/windsurf/memories/global_rules.md"
+      - "{{BaseURL}}/etc/windsurf/rules/"
+      - "{{BaseURL}}/Library/Application%20Support/Windsurf/rules/"
+      - "{{BaseURL}}/.codeiumignore"
+      - "{{BaseURL}}/.windsurfignore"
+      - "{{BaseURL}}/.env"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - "windsurf"
+          - "Windsurf"
+          - "codeium"
+          - "Codeium"
+          - "Cascade"
+          - "cascade"
+          - "anthropic"
+          - "openai"
+          - "claude"
+          - "gpt-4"
+          - "agent"
+          - "ai"
+          - "naming"
+          - "conventions"
+          - "architecture"
+          - "endpoint"
+          - "internal"
+          - "Use "
+          - "test"
+          - "build"
+          - "always_on"
+          - "glob"
+          - "model_decision"
+          - "manual"
+          - "trigger"
+          - "rule"
+          - "rules"
+          - "memory"
+          - "memories"
+          - "AGENTS.md"
+          - "coding"
+          - "frontmatter"
+        condition: or
+        case-insensitive: true
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - '(?s)^---\s*\n.*?\b(?:trigger|alwaysApply|globs|description|activation)\s*:[^\n]+\n---'
+          - '^trigger\s*:\s*(always_on|glob|model_decision|manual)'
+          - '^globs\s*:\s*[\[\(]'
+          - '^alwaysApply\s*:\s*(true|false)'
+          - '"cascade"'
+          - '"codeium"'
+          - '"windsurf"'
+          - '"memories"'
+          - '"global_rules"'
+          - '"fileName"'
+          - '"MCP"'
+          - '(?i)Index of /(\.windsurf|\.devin|\.codeium/windsurf|etc/windsurf)'
+          - '(?i)Directory listing for /(\.windsurf|\.devin|\.codeium/windsurf|etc/windsurf)'
+          - '>\s*([a-zA-Z0-9_./-]+)\.md\s*<'
+          - '>\s*([a-zA-Z0-9_./-]+)\.windsurfrules\s*<'
+          - '>\s*AGENTS\.md\s*<'
+          - '>\s*global_rules\.md\s*<'
+
+      - type: dsl
+        dsl:
+          - '!regex("(?i)^\\s*<!doctype\\s+html", body) || regex("(?i)Index of", body) || regex("(?i)Directory listing", body) || regex("(?i)^---", body)'
+
+    extractors:
+      - type: regex
+        name: trigger_modes
+        part: body
+        group: 1
+        regex:
+          - '^trigger\s*:\s*(always_on|glob|model_decision|manual)'
+
+      - type: regex
+        name: globs
+        part: body
+        group: 1
+        regex:
+          - '^globs\s*:\s*[\[\(]\s*["'']?([^"''\n]{3,200})'
+
+      - type: regex
+        name: memory_files
+        part: body
+        regex:
+          - '>\s*([a-zA-Z0-9_./-]+)\.md\s*<'
+
+      - type: regex
+        name: rule_files
+        part: body
+        regex:
+          - '>\s*([a-zA-Z0-9_./-]+)\.md\s*<'

@@ -1,0 +1,32 @@
+# ============================================================
+# Nuclei config: Codex - ALL exposure templates
+# What it covers: every Codex surface — AGENTS.md, config,
+#                 skills, agents, hooks/rules, app-data
+# Use:
+#   nuclei -config codex/codex-exposure-all.yaml -t codex/ \
+#          -u https://target.example.com
+# ============================================================
+
+template-directory: codex
+custom-templates-directory: codex
+
+tags: codex,openai,AGENTS-md,config,skills,agents,hooks,rules,history,sessions,auth
+
+severity: critical,high,medium,low,info
+bulk-size: 25
+concurrency: 25
+rate-limit: 150
+timeout: 10
+retries: 1
+
+update-check: false
+stats: true
+stats-interval: 60
+silent: false
+verbose: false
+
+http:
+  - name: codex-all
+    unsafe: false
+    redirect: false
+    max-redirects: 2

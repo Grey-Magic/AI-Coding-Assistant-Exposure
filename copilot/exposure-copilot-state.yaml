@@ -1,0 +1,130 @@
+id: exposure-copilot-state
+
+info:
+  name: GitHub Copilot - Config + Settings + Permissions Exposure
+  author: cuongnm
+  severity: medium
+  description: |
+    GitHub Copilot stores configuration in `~/.copilot/config.json`
+    (auth state, installed plugins), `~/.copilot/settings.json`
+    (model preferences, hooks, permissions), and
+    `~/.copilot/permissions-config.json` (per-project tool
+    permissions).
+
+    VS Code state.vscdb contains Copilot session data under
+    keys like `chat.setupContext`, `inline-chat-history`,
+    and `github.copilot-github`.
+  impact: |
+    Disclosure of user identity, installed plugins, model
+    preferences, permission overrides, and session metadata.
+  remediation: |
+    Block config and settings files at the web server.
+  reference:
+    - https://docs.github.com/en/copilot
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N
+    cvss-score: 5.3
+    cwe-id: CWE-200
+  metadata:
+    verified: true
+    max-request: 10
+    vendor: github
+    product: copilot
+  tags: exposure,info-leak,copilot,github,config,settings,permissions,state,ai
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.copilot/config.json"
+      - "{{BaseURL}}/.copilot/settings.json"
+      - "{{BaseURL}}/.copilot/permissions-config.json"
+      - "{{BaseURL}}/.copilot/lsp-config.json"
+      - "{{BaseURL}}/.config/Code/User/globalStorage/state.vscdb"
+      - "{{BaseURL}}/Library/Application%20Support/Code/User/globalStorage/state.vscdb"
+      - "{{BaseURL}}/.config/Code/User/globalStorage/"
+      - "{{BaseURL}}/Library/Application%20Support/Code/User/globalStorage/"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - "copilot"
+          - "Copilot"
+          - "github"
+          - "config"
+          - "settings"
+          - "permissions"
+          - "loggedInUsers"
+          - "firstLaunchAt"
+          - "installedPlugins"
+          - "staff"
+          - "model"
+          - "hooks"
+          - "telemetry"
+          - "ItemTable"
+          - "SQLite format 3"
+          - "chat.setupContext"
+          - "inline-chat-history"
+        condition: or
+        case-insensitive: true
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - '"loggedInUsers"\s*:\s*\['
+          - '"firstLaunchAt"\s*:\s*\d+'
+          - '"installedPlugins"\s*:\s*\['
+          - '"staff"\s*:\s*(true|false)'
+          - '"model"\s*:\s*"(gpt-4o|claude|gemini)[^"]*"'
+          - '"hooks"\s*:\s*\{'
+          - '"permissions"\s*:\s*\{'
+          - '"telemetry"\s*:\s*\{'
+          - '"setupContext"\s*:\s*\{'
+          - '"inline-chat-history"\s*:\s*\['
+          - '"chat\.setupContext"'
+          - '"inline-chat-history"'
+          - '"github\.copilot-github"'
+          - 'ItemTable'
+          - 'SQLite format 3'
+
+      - type: dsl
+        dsl:
+          - 'regex("(?i)^\\s*<!doctype\\s+html", body) || regex("(?i)^\\{", body) || regex("(?i)^\\[", body) || regex("(?i)SQLite format 3", body)'
+
+    extractors:
+      - type: regex
+        name: user_data
+        part: body
+        group: 1
+        regex:
+          - '"(loggedInUsers|installedPlugins|staff)"\s*:\s*([^\]]+\])'
+
+      - type: regex
+        name: model_config
+        part: body
+        group: 1
+        regex:
+          - '"(model|selectedModel)"\s*:\s*"(gpt-4o|claude[^"]*|gemini[^"]*)"'
+
+      - type: regex
+        name: permission_data
+        part: body
+        group: 1
+        regex:
+          - '"(permissions|allowedTools|deniedTools)"\s*:\s*([^\]]+\])'
+
+      - type: regex
+        name: file_inventory
+        part: body
+        regex:
+          - '>\s*([a-zA-Z0-9_./-]+)\s*<'

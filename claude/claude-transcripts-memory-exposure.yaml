@@ -1,0 +1,37 @@
+# ============================================================
+# Nuclei config: Claude Code session transcripts (.jsonl) and
+#                auto-memory files
+# What it covers: ~/.claude/projects/<encoded>/sessions/*.jsonl
+#                 (full conversation transcripts including
+#                 tool-output .env reads and pasted secrets),
+#                 ~/.claude/projects/<encoded>/memory/*.md
+#                 (auto-memory notes Claude writes to itself).
+# Severity     : critical (plaintext credentials + intent)
+# Use:
+#   nuclei -config claude/claude-transcripts-memory-exposure.yaml -t claude/ \
+#          -u https://target.example.com
+# ============================================================
+
+template-directory: claude
+custom-templates-directory: claude
+
+tags: claude-transcripts,claude-memory
+
+severity: critical,high
+bulk-size: 25
+concurrency: 25
+rate-limit: 150
+timeout: 10
+retries: 1
+
+update-check: false
+stats: true
+stats-interval: 60
+silent: false
+verbose: false
+
+http:
+  - name: claude-transcripts
+    unsafe: false
+    redirect: false
+    max-redirects: 2

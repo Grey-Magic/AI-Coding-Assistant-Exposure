@@ -1,0 +1,34 @@
+# ============================================================
+# Nuclei config: Claude Code .claude.json (OAuth + MCP + state)
+# What it covers: the global ~/.claude.json file holding OAuth
+#                 session, MCP server inventory (incl. embedded
+#                 credentials), per-project state, and apiKeyHelper.
+# Severity     : critical (plaintext credentials)
+# Use:
+#   nuclei -config claude/claude-json-config-exposure.yaml -t claude/ \
+#          -u https://target.example.com
+# ============================================================
+
+template-directory: claude
+custom-templates-directory: claude
+
+tags: claude-json
+
+severity: critical,high
+bulk-size: 25
+concurrency: 25
+rate-limit: 150
+timeout: 10
+retries: 1
+
+update-check: false
+stats: true
+stats-interval: 60
+silent: false
+verbose: false
+
+http:
+  - name: claude-json
+    unsafe: false
+    redirect: false
+    max-redirects: 2

@@ -1,0 +1,222 @@
+id: exposure-cursor-user-scope-rules
+
+info:
+  name: Cursor IDE - User-Scope Skills, Subagents, Commands, Rules + Cross-Tool Skill Discovery
+  author: cuongnm
+  severity: medium
+  description: |
+    Cursor's user-scope directories hold the personal AI-
+    assistant library that applies across every workspace on
+    the machine. There are **two parallel conventions**
+    (`.cursor/` and `.agents/`) and Cursor 2.4+ also
+    discovers skills from **other tools' user-scope
+    directories** (`.claude/skills/`, `~/.codex/skills/`,
+    etc.).
+
+    **User-scope subdirectories probed:**
+
+      - `~/.cursor/skills/<n>/SKILL.md` and `~/.cursor/skills/`
+      - `~/.cursor/agents/<n>.md` and `~/.cursor/agents/`
+      - `~/.cursor/commands/<n>.md` and `~/.cursor/commands/`
+      - `~/.cursor/rules/<n>.md` and `~/.cursor/rules/`
+      - `~/.agents/skills/<n>/SKILL.md` and `~/.agents/skills/`
+      - `~/.agents/agents/<n>.md` and `~/.agents/agents/`
+      - `~/.claude/skills/<n>/SKILL.md` and `~/.claude/skills/`
+      - `~/.claude/agents/<n>.md` and `~/.claude/agents/`
+      - `~/.codex/skills/<n>/SKILL.md` and `~/.codex/skills/`
+      - `~/.codex/agents/<n>.md` and `~/.codex/agents/`
+
+    **Project-scope subdirectories also probed:**
+
+      - `.claude/skills/<n>/SKILL.md` (cross-tool project-scope)
+      - `.claude/agents/<n>.md` (cross-tool project-scope)
+      - `.codex/skills/<n>/SKILL.md` (cross-tool project-scope)
+      - `.codex/agents/<n>.md` (cross-tool project-scope)
+      - `.agents/skills/<n>/SKILL.md` (cross-tool project-scope)
+      - `.agents/agents/<n>.md` (cross-tool project-scope)
+
+    These frequently contain the developer's personal
+    automation playbook (skills they reuse across projects)
+    and frequently contain hardcoded API keys, internal
+    endpoint URLs, and personal preferences that the user
+    never intended to commit.
+
+    Severity is medium: the disclosure is high-value
+    recon but rarely contains the same density of live
+    secrets as the project-scope rules or MCP configs.
+  impact: |
+    Disclosure of the user's personal AI-assistant library
+    (skills, subagents, commands, rules) that applies across
+    every workspace on the machine. Combined with the
+    cross-tool discovery, gives a complete picture of the
+    user's automation playbook across Claude Code, Codex,
+    and Cursor conventions.
+  remediation: |
+    Block `~/.cursor/skills/`, `~/.cursor/agents/`,
+    `~/.cursor/commands/`, `~/.cursor/rules/`,
+    `~/.agents/skills/`, `~/.agents/agents/`,
+    `~/.claude/skills/`, `~/.claude/agents/`,
+    `~/.codex/skills/`, `~/.codex/agents/` at the web
+    server or reverse proxy. Apply `chmod 700` to the
+    `~/.cursor/` and `~/.claude/` directories.
+  reference:
+    - https://cursor.com/docs/skills
+    - https://docs.cursor.com/en/context/skills
+    - https://code.claude.com/docs/en/claude-md (cross-tool skill loading)
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N
+    cvss-score: 6.5
+    cwe-id: CWE-200
+  metadata:
+    verified: true
+    max-request: 22
+    vendor: anysphere
+    product: cursor
+  tags: exposure,info-leak,cursor,user-scope,skills,subagents,commands,rules,claude,codex,cross-tool,ai,automations
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.cursor/skills/"
+      - "{{BaseURL}}/.cursor/skills/index.md"
+      - "{{BaseURL}}/.cursor/skills/code-review/SKILL.md"
+      - "{{BaseURL}}/.cursor/agents/"
+      - "{{BaseURL}}/.cursor/agents/index.md"
+      - "{{BaseURL}}/.cursor/agents/code-reviewer.md"
+      - "{{BaseURL}}/.cursor/commands/"
+      - "{{BaseURL}}/.cursor/commands/index.md"
+      - "{{BaseURL}}/.cursor/commands/release.md"
+      - "{{BaseURL}}/.cursor/rules/"
+      - "{{BaseURL}}/.cursor/rules/index.md"
+      - "{{BaseURL}}/.cursor/rules/coding-style.md"
+      - "{{BaseURL}}/.agents/skills/"
+      - "{{BaseURL}}/.agents/agents/"
+      - "{{BaseURL}}/.claude/skills/code-review/SKILL.md"
+      - "{{BaseURL}}/.claude/agents/code-reviewer.md"
+      - "{{BaseURL}}/.codex/skills/code-review/SKILL.md"
+      - "{{BaseURL}}/.codex/agents/code-reviewer.md"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - "cursor"
+          - "Cursor"
+          - "claude"
+          - "Claude"
+          - "codex"
+          - "Codex"
+          - "anthropic"
+          - "openai"
+          - "agent"
+          - "ai"
+          - "skill"
+          - "command"
+          - "rule"
+          - "naming"
+          - "conventions"
+          - "architecture"
+          - "endpoint"
+          - "internal"
+          - "Use "
+          - "code"
+          - "test"
+          - "build"
+          - "name"
+          - "description"
+          - "model"
+          - "tools"
+          - "alwaysApply"
+          - "globs"
+        condition: or
+        case-insensitive: true
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - '(?s)^---\s*\n.*?\b(?:description|alwaysApply|globs|model|tools|disable-model-invocation|user-invocable|readonly|is_background|background|isolation)\s*:[^\n]+\n---'
+          - '^name\s*:\s*[a-z0-9_-]+'
+          - '^description\s*:\s*'
+          - '^tools\s*:\s*\['
+          - '^model\s*:\s*"[^"]+"'
+          - '^readonly\s*:\s*(true|false)'
+          - '^is_background\s*:\s*(true|false)'
+          - '^background\s*:\s*(true|false)'
+          - '^isolation\s*:\s*"worktree"'
+          - '^user-invocable\s*:\s*(true|false)'
+          - '^disable-model-invocation\s*:\s*(true|false)'
+          - '"model"\s*:\s*"[^"]+"'
+          - '"description"\s*:\s*"[^"]{1,200}"'
+          - '"tools"\s*:\s*\['
+          - '"readonly"\s*:\s*(true|false)'
+          - '"is_background"\s*:\s*(true|false)'
+          - '"background"\s*:\s*(true|false)'
+          - '"user-invocable"\s*:\s*(true|false)'
+          - '"disable-model-invocation"\s*:\s*(true|false)'
+          - '"subagent_type"\s*:\s*"(general-purpose|statusline-setup|Explore|Plan|feedback-synthesis|swe-bench|tool-use-coach|worktree)"'
+          - '"permissionMode"\s*:'
+          - '"mcpServers"\s*:\s*\{'
+          - '"hooks"\s*:\s*\{'
+          - '(?i)Index of /(\.cursor/(skills|agents|commands|rules)|\.agents/(skills|agents)|\.claude/(skills|agents)|\.codex/(skills|agents))'
+          - '(?i)Directory listing for /(\.cursor/(skills|agents|commands|rules)|\.agents/(skills|agents)|\.claude/(skills|agents)|\.codex/(skills|agents))'
+          - '>\s*([a-zA-Z0-9_./-]+)\.md\s*<'
+          - '>\s*([a-zA-Z0-9_./-]+)/SKILL\.md\s*<'
+          - '>\s*([a-zA-Z0-9_./-]+)\.toml\s*<'
+          - '>\s*([a-zA-Z0-9_./-]+)\.jsonc?\s*<'
+
+      - type: dsl
+        dsl:
+          - '!regex("(?i)^\\s*<!doctype\\s+html", body) || regex("(?i)Index of", body) || regex("(?i)Directory listing", body) || regex("(?i)^---", body) || regex("(?i)^\\{", body)'
+
+    extractors:
+      - type: regex
+        name: rule_name
+        part: body
+        group: 1
+        regex:
+          - '^description\s*:\s*["'']?([^"''\n]{4,200})'
+
+      - type: regex
+        name: subagent_type
+        part: body
+        group: 1
+        regex:
+          - '"subagent_type"\s*:\s*"([^"]+)"'
+
+      - type: regex
+        name: skill_name
+        part: body
+        group: 1
+        regex:
+          - '^name\s*:\s*([a-z0-9_-]+)'
+
+      - type: regex
+        name: model
+        part: body
+        group: 1
+        regex:
+          - '^model\s*:\s*"([^"]+)"'
+          - '"model"\s*:\s*"([^"]+)"'
+
+      - type: regex
+        name: user_invocable
+        part: body
+        regex:
+          - '^user-invocable\s*:\s*(true|false)'
+
+      - type: regex
+        name: file_inventory
+        part: body
+        regex:
+          - '>\s*([a-zA-Z0-9_./-]+\.md)\s*<'
+          - '>\s*([a-zA-Z0-9_./-]+/SKILL\.md)\s*<'

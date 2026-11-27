@@ -1,0 +1,207 @@
+id: exposure-opencode-state-vscdb
+
+info:
+  name: OpenCode - opencode.db SQLite Session/Account/Credential Database Exposure
+  author: cuongnm
+  severity: critical
+  description: |
+    OpenCode stores ALL conversation data, agent state, project
+    metadata, credentials, and tool-call transcripts in a single
+    SQLite database at:
+
+      - `~/.local/share/opencode/opencode.db` (default Linux/macOS;
+        XDG_DATA_HOME-overridable)
+      - `opencode-<channel>.db` for non-stable installs
+      - `OPENCODE_DB` env var to relocate
+
+    The database has 20 tables in two schema families (V1 + V2):
+
+      **V1 (desktop-compatible, still authoritative for V1 sessions):**
+      - `session` (29 cols) — top-level + child sessions, with
+        `directory` (cwd), `title`, `model` (JSON), `cost`,
+        `tokens_input/output/reasoning/cache_read/cache_write`,
+        `time_created`, `time_updated`, `time_archived`
+      - `message` (5 cols) — one row per turn; `data` is JSON
+        with `role`, `tokens`, `modelID`, `providerID`, `path.cwd`
+      - `part` (6 cols) — message sub-parts; `data` is JSON
+        with `type` ∈ {`text`, `tool`, `reasoning`, `subtask`,
+        `file`, `snapshot`, `patch`, `step`, `compaction`,
+        `error`}
+
+      **V2 (event-sourced, current):**
+      - `session_input` — durable inputs
+      - `session_message` (7 cols, includes `seq` for ordering)
+      - `session_v2` — adds `fork_session_id`, `fork_boundary`,
+        `time_suspended`
+      - `session_context_epoch` — compaction boundaries
+      - `session_share` — sharing metadata
+      - `event` / `event_sequence` — event-sourced state
+
+      **Credential-bearing tables (highest impact):**
+      - `account` (8 cols) — **plaintext** `access_token`,
+        `refresh_token`, `token_expiry`, `email`, `url`
+      - `credential` — encrypted credentials
+      - `control_account` — admin-managed
+
+      **Project / workspace:**
+      - `project` (12 cols) — worktree, vcs, name
+      - `project_directory` — per-directory sub-state
+      - `workspace`
+      - `todo` (7 cols) — per-session todo lists (content,
+        status, priority, position)
+      - `permission` (6 cols) — pending permission prompts
+        (action, resource)
+
+    The database is **plaintext, unencrypted** (no SQLCipher),
+    runs in WAL mode (`opencode.db-wal`, `opencode.db-shm`
+    siblings), and is held open by the running OpenCode process.
+    A read-only probe via `?mode=ro` reveals the full state.
+
+    Severity is **critical** because of the plaintext OAuth
+    tokens in `account.access_token` / `account.refresh_token`
+    plus the full conversation history.
+  impact: |
+    Full conversation history (every user message and
+    assistant turn), full account credentials (plaintext
+    OAuth access/refresh tokens for Anthropic, OpenAI,
+    OpenRouter, DeepSeek, Mistral, etc.), full project /
+    session metadata, and the internal `todo` and
+    `permission` state of every session.
+  remediation: |
+    Never serve `~/.local/share/opencode/` (Linux/macOS) or
+    `%USERPROFILE%\.local\share\opencode\` (Windows) over HTTP.
+    Apply at-rest encryption via OS-level file encryption
+    (FileVault, BitLocker, LUKS). Set `OPENCODE_DB` to a
+    path outside any web-served tree. Restrict the directory
+    to `chmod 700`.
+  reference:
+    - https://opencode.ai/docs/cli/
+    - https://opencode.ai/docs/troubleshooting/
+    - https://docs.rs/crate/txcript/latest/source/docs/formats/opencode.md
+    - https://github.com/neochoon/agenthud/blob/main/docs/schemas/opencode-session.md
+    - https://jczhu.com/blog/opencode-memory-internals/
+    - https://github.com/anomalyco/opencode/issues/41217
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N
+    cvss-score: 9.1
+    cwe-id: CWE-200,CWE-798,CWE-311
+  metadata:
+    verified: true
+    max-request: 4
+    vendor: sst
+    product: opencode
+  tags: exposure,info-leak,opencode,sqlite,opencode-db,chat-history,credentials,oauth,tokens,ai,forensics,privacy
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.local/share/opencode/opencode.db"
+      - "{{BaseURL}}/.local/share/opencode/opencode-beta.db"
+      - "{{BaseURL}}/.local/share/opencode/opencode-dev.db"
+      - "{{BaseURL}}/.local/share/opencode/opencode-next.db"
+      - "{{BaseURL}}/Library/Application%20Support/opencode/opencode.db"
+      - "{{BaseURL}}/.local/share/opencode/opencode.db"
+      - "{{BaseURL}}/.local/share/opencode/opencode.db-wal"
+      - "{{BaseURL}}/.local/share/opencode/opencode.db-shm"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: content_type
+        words:
+          - "application/octet-stream"
+          - "application/x-sqlite3"
+          - "application/sqlite"
+        condition: or
+        case-insensitive: true
+
+      - type: dsl
+        dsl:
+          - 'len(body) >= 4096'
+
+      - type: dsl
+        dsl:
+          - 'regex("SQLite format 3", body)'
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - 'SQLite format 3'
+          - 'CREATE TABLE (session|message|part|account|credential|control_account|session_v2|session_message|session_input|event|event_sequence|session_context_epoch|session_share|project|project_directory|workspace|todo|permission|migration|data_migration|account_state)\b'
+          - '"opencode"|"OpenCode"'
+          - '"modelID"|"modelID":|"role":|"tool":|"reasoning"'
+          - 'access_token|refresh_token|token_expiry'
+          - 'oauthAccount|accountUuid|"email"'
+          - 'sk-ant-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9_-]{20,}|sk-or-v1-[A-Za-z0-9_-]{20,}|sk-cp-[A-Za-z0-9_-]{20,}|gho_[A-Za-z0-9]{30,}|ghp_[A-Za-z0-9]{30,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}|glpat-[A-Za-z0-9_-]{20,}'
+          - 'sk-[a-zA-Z0-9]{32,}'
+          - 'project_id|session_id|message_id'
+          - 'time_created|time_updated'
+          - 'tokens_input|tokens_output|cost'
+
+    extractors:
+      - type: regex
+        name: sqlite_magic
+        part: body
+        regex:
+          - 'SQLite format 3'
+
+      - type: regex
+        name: tables
+        part: body
+        regex:
+          - 'CREATE TABLE ([A-Za-z_][A-Za-z0-9_]*)'
+
+      - type: regex
+        name: oauth_tokens
+        part: body
+        group: 1
+        regex:
+          - '"(sk-ant-api03-[A-Za-z0-9_-]{20,}|sk-ant-[A-Za-z0-9_-]{20,}|sk-proj-[A-Za-z0-9_-]{20,}|sk-or-v1-[A-Za-z0-9_-]{20,}|sk-cp-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9_-]{20,}|gho_[A-Za-z0-9]{30,}|ghp_[A-Za-z0-9]{30,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}|glpat-[A-Za-z0-9_-]{20,})"'
+
+      - type: regex
+        name: accounts
+        part: body
+        group: 1
+        regex:
+          - '"email"\s*:\s*"([^"@]+@[^"]+)"'
+
+      - type: regex
+        name: providers
+        part: body
+        group: 1
+        regex:
+          - '"(providerID|modelID)"\s*:\s*"([^"]+)"'
+
+      - type: regex
+        name: directories
+        part: body
+        group: 1
+        regex:
+          - '"directory"\s*:\s*"([^"]{1,400})"'
+
+      - type: regex
+        name: sessions
+        part: body
+        regex:
+          - '"title"\s*:\s*"([^"]{1,200})"'
+
+      - type: regex
+        name: tools_used
+        part: body
+        regex:
+          - '"tool"\s*:\s*"([A-Za-z_][A-Za-z0-9_-]*)"'
+
+      - type: regex
+        name: models
+        part: body
+        regex:
+          - '"modelID"\s*:\s*"([^"]+)"'

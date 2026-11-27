@@ -1,0 +1,153 @@
+id: exposure-claude-skills-commands-rules
+
+info:
+  name: Claude Code - Skills, Commands and Rules Definition Files Exposure
+  author: cuongnm
+  severity: medium
+  description: |
+    Claude Code loads reusable instructions from three markdown
+    artefact types, all of which are committed to git and
+    routinely served when a working directory is exposed over
+    HTTP:
+
+      1. Skills — `.claude/skills/<name>/SKILL.md` plus
+         supporting files. Each `SKILL.md` declares YAML
+         frontmatter (`name`, `description`) and a markdown
+         body that becomes the agent's instructions when the
+         skill is invoked (e.g. `/<name>` or auto-invoked by
+         description match).
+      2. Commands — `.claude/commands/<name>.md`. Single-file
+         slash commands with the same frontmatter shape (minus
+         `name`/`paths`, which Claude Code ignores for
+         commands).
+      3. Rules — `.claude/rules/*.md` and the global
+         `~/.claude/rules/*.md`. Modular topic-scoped
+         instructions that load every session (or on demand
+         when their frontmatter `paths:` glob matches the file
+         under work).
+
+    These files routinely encode the company's internal
+    automation playbook, prompt-engineering secrets, and (in
+    `SKILL.md` / command bodies) hardcoded `Bash(...)`
+    allow-list fragments and `${CLAUDE_SKILL_DIR}/` script
+    paths that hint at the existence of `helper.sh`,
+    `lint.sh`, etc. on the server.
+
+    Severity is medium: the disclosure is high-fidelity
+    recon but the file body is typically instructions, not
+    secrets. It becomes high when the response reveals
+    `allowed-tools` / hook commands / real API endpoints, and
+    should be escalated to high on those matches.
+  impact: |
+    Disclosure of Claude Code automation playbooks, including
+    internal prompt-engineering patterns, custom subagent
+    descriptions, hardcoded paths/scripts, and the inventory
+    of slash commands and skills available on the server.
+    This is a direct recon primitive for a follow-on attack:
+    every internal endpoint, automation target, and
+    operational constraint listed in the rule file is now
+    attacker-readable.
+  remediation: |
+    Block the entire `.claude/` tree at the web server,
+    reverse proxy, or CDN. Static site generators must
+    exclude `.claude/skills/`, `.claude/commands/`,
+    `.claude/rules/` from the publish output. `SKILL.md` and
+    the other rule files should be reviewed for hardcoded
+    paths, endpoints, and credentials before commit.
+  reference:
+    - https://code.claude.com/docs/en/skills
+    - https://code.claude.com/docs/en/rules
+    - https://code.claude.com/docs/en/commands
+    - https://code.claude.com/docs/en/claude-directory
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N
+    cvss-score: 5.3
+    cwe-id: CWE-540
+  metadata:
+    verified: true
+    max-request: 8
+    vendor: anthropic
+    product: claude-code
+    shodan-query: http.html:"SKILL.md"
+  tags: exposure,info-leak,claude,claude-code,claude-skills,claude-commands,claude-rules,anthropic,ai
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.claude/skills/"
+      - "{{BaseURL}}/.claude/skills/index.md"
+      - "{{BaseURL}}/.claude/skills/README.md"
+      - "{{BaseURL}}/.claude/skills/code-reviewer/SKILL.md"
+      - "{{BaseURL}}/.claude/commands/"
+      - "{{BaseURL}}/.claude/commands/index.md"
+      - "{{BaseURL}}/.claude/rules/"
+      - "{{BaseURL}}/.claude/rules/README.md"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - "SKILL.md"
+          - "/skill"
+          - "/command"
+          - "skills/"
+          - "commands/"
+          - "rules/"
+          - "name:"
+          - "description:"
+        condition: or
+        case-insensitive: true
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - '(?s)^---\s*\n.*?\bname:\s*[A-Za-z0-9_-]+.*?\bdescription:\s*[^\n]+\n---'
+          - '(?i)Index of /\.claude/(skills|commands|rules)'
+          - '(?i)Directory listing for /\.claude/(skills|commands|rules)'
+          - '>\s*[a-zA-Z0-9_.-]+\.md\s*<'
+          - '>\s*[A-Za-z0-9_-]+\s*<'
+          - '(?i)allowed-tools\s*:'
+          - '(?i)\$\{CLAUDE_SKILL_DIR\}'
+          - '(?i)\$\{CLAUDE_PROJECT_DIR\}'
+
+      - type: dsl
+        dsl:
+          - '!regex("(?i)^\\s*<!doctype\\s+html", body) || regex("(?i)Index of", body) || regex("(?i)Directory listing", body)'
+
+    extractors:
+      - type: regex
+        name: artefact_type
+        part: body
+        group: 1
+        regex:
+          - '(?i)index of /\.(claude/(skills|commands|rules))'
+
+      - type: regex
+        name: skill_name
+        part: body
+        group: 1
+        regex:
+          - '(?i)name:\s*["'']?([a-zA-Z0-9_-]+)["'']?'
+
+      - type: regex
+        name: allowed_tools
+        part: body
+        group: 1
+        regex:
+          - '(?i)allowed-tools\s*:\s*\[?([^\]\n]+)'
+
+      - type: regex
+        name: artifact_files
+        part: body
+        regex:
+          - '>\s*([a-zA-Z0-9_./-]+\.md)\s*<'

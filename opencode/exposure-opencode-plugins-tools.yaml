@@ -1,0 +1,264 @@
+id: exposure-opencode-plugins-tools
+
+info:
+  name: OpenCode - .opencode/plugins, tools, themes, modes, package.json Exposure
+  author: cuongnm
+  severity: high
+  description: |
+    OpenCode loads custom plugins, tools, themes, modes, and
+    skills from a parallel set of `.opencode/` subdirectories
+    (plural names supported: `agents/`, `commands/`, `modes/`,
+    `plugins/`, `skills/`, `tools/`, `themes/`). The `plugins/`
+    and `tools/` subdirectories hold JavaScript or TypeScript
+    source code that runs inside OpenCode's Bun runtime, with
+    direct access to the agent's tools, prompts, and tokens.
+
+    Plugin source files are at:
+
+      - `.opencode/plugins/*.ts` and `.opencode/plugins/*.js`
+        (TypeScript/JavaScript plugin source)
+      - `.opencode/tools/*.ts` (custom tool definitions)
+      - `.opencode/modes/*.md` (deprecated — migrated to
+        agents/ in v2)
+      - `.opencode/themes/*.json` (custom color themes)
+      - `.opencode/package.json` and `package-lock.json`
+        (npm plugin dependencies; the loader installs
+        `@opencode-ai/plugin@VERSION --exact` on first use)
+
+    User-scope equivalents live at
+    `~/.config/opencode/{plugins,tools,themes,modes}/` and
+    `~/.config/opencode/package.json` (plus `node_modules/`
+    where the npm plugins get installed).
+
+    Severity is high: the plugin source is executable
+    code shipped to and from the team's dev environment;
+    it routinely imports from `@opencode-ai/plugin` and
+    may contain internal endpoint references, custom
+    tooling for in-house systems, and hooks that execute
+    on every prompt.
+  impact: |
+    Disclosure of the team's custom plugin source code
+    (which routinely includes internal endpoint references
+    and custom-tooling for in-house systems), npm plugin
+    dependencies and version pins, theme customizations,
+    and the deprecated-but-still-loaded modes definitions.
+  remediation: |
+    Block `.opencode/plugins/`, `.opencode/tools/`,
+    `.opencode/themes/`, `.opencode/modes/`,
+    `.opencode/package.json`, `.opencode/package-lock.json`,
+    `~/.config/opencode/plugins/`, `~/.config/opencode/tools/`,
+    `~/.config/opencode/themes/`, `~/.config/opencode/modes/`,
+    `~/.config/opencode/package.json` at the web server
+    or CDN. Static site generators must exclude these from
+    publish output.
+  reference:
+    - https://opencode.ai/docs/config/
+    - https://opencode.ai/docs/plugins/
+    - https://opencode.ai/docs/agents/
+    - https://github.com/sst/opencode/blob/main/packages/opencode/src/config/config.ts
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N
+    cvss-score: 7.5
+    cwe-id: CWE-200,CWE-829
+  metadata:
+    verified: true
+    max-request: 14
+    vendor: sst
+    product: opencode
+    shodan-query: http.html:".opencode/plugins"
+  tags: exposure,info-leak,opencode,sst,opencode-plugins,opencode-tools,opencode-modes,opencode-themes,ai,plugins,automations,internal-source
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.opencode/plugins/"
+      - "{{BaseURL}}/.opencode/plugins/index.ts"
+      - "{{BaseURL}}/.opencode/plugins/index.js"
+      - "{{BaseURL}}/.opencode/plugins/plugin.ts"
+      - "{{BaseURL}}/.opencode/plugins/plugin.js"
+      - "{{BaseURL}}/.opencode/plugins/oh-my-opencode.ts"
+      - "{{BaseURL}}/.opencode/tools/"
+      - "{{BaseURL}}/.opencode/tools/index.ts"
+      - "{{BaseURL}}/.opencode/tools/custom-tool.ts"
+      - "{{BaseURL}}/.opencode/themes/"
+      - "{{BaseURL}}/.opencode/themes/dracula.json"
+      - "{{BaseURL}}/.opencode/modes/"
+      - "{{BaseURL}}/.opencode/modes/primary.md"
+      - "{{BaseURL}}/.opencode/modes/subagent.md"
+      - "{{BaseURL}}/.opencode/package.json"
+      - "{{BaseURL}}/.opencode/package-lock.json"
+      - "{{BaseURL}}/.config/opencode/plugins/"
+      - "{{BaseURL}}/.config/opencode/plugins/index.ts"
+      - "{{BaseURL}}/.config/opencode/tools/"
+      - "{{BaseURL}}/.config/opencode/tools/index.ts"
+      - "{{BaseURL}}/.config/opencode/themes/"
+      - "{{BaseURL}}/.config/opencode/themes/dracula.json"
+      - "{{BaseURL}}/.config/opencode/modes/"
+      - "{{BaseURL}}/.config/opencode/modes/primary.md"
+      - "{{BaseURL}}/.config/opencode/package.json"
+      - "{{BaseURL}}/.config/opencode/package-lock.json"
+      - "{{BaseURL}}/etc/opencode/opencode.json"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - "opencode"
+          - "OpenCode"
+          - "plugin"
+          - "Plugin"
+          - "tool"
+          - "Tool"
+          - "mode"
+          - "Mode"
+          - "subagent"
+          - "primary"
+          - "theme"
+          - "Theme"
+          - "import"
+          - "import.meta"
+          - "@opencode-ai/plugin"
+          - "Bun.serve"
+          - "Bun.file"
+          - "export default"
+          - "export const"
+          - "function"
+          - "interface"
+          - "type"
+          - "async"
+          - "anthropic"
+          - "openai"
+          - "claude"
+          - "gpt-4"
+          - "skill"
+          - "agent"
+          - "command"
+          - "name"
+          - "version"
+          - "description"
+          - "dependencies"
+          - "scripts"
+          - "color"
+          - "background"
+          - "foreground"
+          - "tokens"
+          - "shell"
+          - "exec"
+          - "Bash"
+          - "Read"
+          - "Write"
+          - "fetch"
+          - "npx"
+          - "npm"
+        condition: or
+        case-insensitive: true
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - '"name"\s*:\s*"@[a-z0-9_.-]+/[a-z0-9_.-]+"'
+          - '"name"\s*:\s*"[a-z0-9_.-]+@[0-9]+\.[0-9]+\.[0-9]+[^"]*"'
+          - '"version"\s*:\s*"[0-9]+\.[0-9]+\.[0-9]+[^"]*"'
+          - '"description"\s*:\s*"[^"]{1,200}"'
+          - '"author"\s*:\s*\{'
+          - '"dependencies"\s*:\s*\{'
+          - '"devDependencies"\s*:\s*\{'
+          - '"scripts"\s*:\s*\{'
+          - '"main"\s*:\s*"[^"]+\.(ts|js)"'
+          - '"type"\s*:\s*"(module|commonjs)"'
+          - '"exports"\s*:\s*\{'
+          - '"bin"\s*:\s*\{'
+          - '"name"\s*:\s*"@opencode-ai/plugin"'
+          - '@[a-z0-9_.-]+/[a-z0-9_.-]+'
+          - 'export\s+(default\s+)?(async\s+)?function\s+[A-Z]'
+          - 'import\s*\{[^}]+\}\s*from\s*["'']@opencode-ai'
+          - 'Bun\.(serve|file|write|spawn)'
+          - '\.npmrc'
+          - '"engines"\s*:\s*\{'
+          - '"peerDependencies"\s*:\s*\{'
+          - 'npx\s+[a-z0-9_@/-]+'
+          - 'curl\s+http'
+          - '\bimport\("node:[a-z]+"\)'
+          - '"\$schema"'
+          - '"\$schema"\s*:\s*"https?://opencode\.ai/'
+          - '"\$schema"\s*:\s*"https?://json\.schemastore\.org/'
+          - '"background"\s*:\s*"#[0-9a-fA-F]{3,8}"'
+          - '"foreground"\s*:\s*"#[0-9a-fA-F]{3,8}"'
+          - '"tokenColors"\s*:'
+          - '"colors"\s*:\s*\{'
+          - '"name"\s*:\s*"[A-Za-z0-9 _-]+"'
+          - 'mode:\s*"(primary|subagent|all)"'
+          - '"mode"\s*:\s*"(primary|subagent|all)"'
+          - '"prompt"\s*:\s*"<system>'
+          - '"\$env:[A-Z_][A-Z0-9_]+"'
+          - '(?i)Index of /(\.opencode/(plugins|tools|themes|modes|package\.json)|\.config/opencode/(plugins|tools|themes|modes|package\.json))'
+          - '(?i)Directory listing for /(\.opencode/(plugins|tools|themes|modes|package\.json)|\.config/opencode/(plugins|tools|themes|modes|package\.json))'
+          - '>\s*[a-zA-Z0-9_./-]+\.(ts|js|json|md)\s*<'
+          - '>\s*package\.json\s*<'
+          - '>\s*index\.(ts|js)\s*<'
+          - '>\s*plugin\.(ts|js)\s*<'
+
+      - type: dsl
+        dsl:
+          - '!regex("(?i)^\\s*<!doctype\\s+html", body) || regex("(?i)Index of", body) || regex("(?i)Directory listing", body) || regex("(?i)^\\{", body) || regex("(?i)^export\\s", body) || regex("(?i)^import\\s", body)'
+
+    extractors:
+      - type: regex
+        name: plugin_name
+        part: body
+        group: 1
+        regex:
+          - '"name"\s*:\s*"@([a-z0-9_.-]+)/([a-z0-9_.-]+)"'
+          - '"name"\s*:\s*"([a-z0-9_.-]+)"'
+
+      - type: regex
+        name: plugin_version
+        part: body
+        group: 1
+        regex:
+          - '"version"\s*:\s*"([0-9]+\.[0-9]+\.[0-9]+[^"]*)"'
+          - '@[a-z0-9_.-]+@([0-9]+\.[0-9]+\.[0-9]+[^"\s]*)'
+
+      - type: regex
+        name: plugin_deps
+        part: body
+        regex:
+          - '"@?[a-z0-9_./-]+"\s*:\s*"\^[0-9]+\.[0-9]+\.[0-9]+[^"]*"'
+
+      - type: regex
+        name: internal_urls
+        part: body
+        regex:
+          - 'https?://[a-z0-9_.-]+\.internal\.[a-z]{2,}[^"\s''`]*'
+          - 'https?://localhost[^"\s''`]*'
+          - 'https?://[a-z0-9_.-]+:[0-9]{4,5}/[^"\s''`]*'
+
+      - type: regex
+        name: env_vars
+        part: body
+        regex:
+          - '"\$env:([A-Z_][A-Z0-9_]+)"'
+          - '\$env\.([A-Z_][A-Z0-9_]+)'
+
+      - type: regex
+        name: plugin_modes
+        part: body
+        group: 1
+        regex:
+          - '"mode"\s*:\s*"(primary|subagent|all)"'
+
+      - type: regex
+        name: file_inventory
+        part: body
+        regex:
+          - '>\s*([a-zA-Z0-9_./-]+\.(ts|js|json|md))\s*<'

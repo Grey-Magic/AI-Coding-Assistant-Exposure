@@ -1,0 +1,299 @@
+id: exposure-opencode-app-data
+
+info:
+  name: OpenCode - Application Data Stores (auth, snapshot, log, tool-output, storage)
+  author: cuongnm
+  severity: critical
+  description: |
+    OpenCode's `~/.local/share/opencode/` data directory
+    contains several plaintext stores beyond the main SQLite
+    database:
+
+      1. **`auth.json`** — **plaintext** API keys for every
+         configured provider (Anthropic, OpenAI, OpenRouter,
+         DeepSeek, Mistral, GitHub, etc.). Each entry has
+         `type` ("api" or "oauth"), `key` (the API key), and
+         optional refresh metadata. **Highest-value
+         disclosure in the OpenCode attack surface**.
+
+      2. **`storage/session_diff/<session_id>.json`** —
+         pre-session and per-bubble state diffs. Plaintext
+         JSON. Each diff is the file changes between
+         adjacent agent turns.
+
+      3. **`storage/migration`** — single-byte migration
+         version marker. Low-value alone; confirms an
+         un-migrated install.
+
+      4. **`storage/project/<project_id>.json`** — project
+         metadata (one per project).
+
+      5. **`repos/`** — per-repo metadata cache. Empty in
+         most installs; populated when OpenCode uses VCS
+         integration.
+
+      6. **`snapshot/<git-sha>/`** — per-commit session
+         snapshots. Directory name is the full git SHA of
+         the commit at session time. Each contains
+         checkpoint metadata, file diffs, and the agent
+         reasoning.
+
+      7. **`tool-output/`** — captured stdout/stderr from
+         sandboxed bash commands. Frequently includes
+         `.env` reads, file listings, command outputs.
+
+      8. **`log/`** — application logs (rotation).
+
+      9. **`project/`** — per-project state when project is
+         outside a git repo (`./global/storage/`
+         partition).
+
+      **System-scope paths:**
+
+      10. **`/etc/opencode/opencode.json`** (Linux)
+      11. **`/Library/Application Support/opencode/opencode.json`** (macOS)
+      12. **`%ProgramData%\opencode\opencode.json`** (Windows)
+
+      **Cross-tool subdirectory `~/.cache/opencode/`:**
+      Probe: `models.json` (in state-cache template),
+      `bin/`, `node_modules/`.
+
+      The `auth.json` is the most damaging disclosure;
+      everything else is recon. The `snapshot/` and
+      `tool-output/` directories are the most damaging
+      application-data disclosures after `auth.json`.
+
+    Severity is **critical** because of `auth.json`.
+  impact: |
+    Plaintext LLM-provider API keys (`auth.json`),
+    per-commit session snapshots (`snapshot/`),
+    captured tool output (`tool-output/`), per-session
+    diffs (`storage/session_diff/`), and project metadata
+    (`storage/project/`, `repos/`).
+  remediation: |
+    Never serve `~/.local/share/opencode/` over HTTP. Block
+    `auth.json`, `storage/`, `snapshot/`, `tool-output/`,
+    `repos/`, `log/`, `project/`, and the system-scope
+    paths at the web server or reverse proxy. Apply
+    `chmod 700` to the OpenCode home directory. Rotate
+    any API keys present in `auth.json` if the directory
+    was web-exposed. Move `OPENCODE_DB` and the data
+    directory off any web-served path.
+  reference:
+    - https://opencode.ai/docs/cli/
+    - https://opencode.ai/docs/troubleshooting/
+    - https://opencode.ai/docs/config/
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N
+    cvss-score: 9.1
+    cwe-id: CWE-200,CWE-798
+  metadata:
+    verified: true
+    max-request: 16
+    vendor: sst
+    product: opencode
+  tags: exposure,info-leak,opencode,auth,api-key,credentials,session-diff,snapshot,tool-output,ai,forensics,system
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.local/share/opencode/auth.json"
+      - "{{BaseURL}}/.local/share/opencode/mcp-auth.json"
+      - "{{BaseURL}}/.local/share/opencode/account.json"
+      - "{{BaseURL}}/.local/share/opencode/storage/"
+      - "{{BaseURL}}/.local/share/opencode/storage/migration"
+      - "{{BaseURL}}/.local/share/opencode/storage/session/"
+      - "{{BaseURL}}/.local/share/opencode/storage/session/ses_FAKE.json"
+      - "{{BaseURL}}/.local/share/opencode/storage/project/"
+      - "{{BaseURL}}/.local/share/opencode/storage/project/test.json"
+      - "{{BaseURL}}/.local/share/opencode/repos/"
+      - "{{BaseURL}}/.local/share/opencode/snapshot/"
+      - "{{BaseURL}}/.local/share/opencode/snapshot/test/"
+      - "{{BaseURL}}/.local/share/opencode/snapshot/test/metadata.json"
+      - "{{BaseURL}}/.local/share/opencode/snapshot/test/diffs/"
+      - "{{BaseURL}}/.local/share/opencode/tool-output/"
+      - "{{BaseURL}}/.local/share/opencode/log/"
+      - "{{BaseURL}}/.local/share/opencode/project/"
+      - "{{BaseURL}}/.local/share/opencode/project/test/storage/"
+      - "{{BaseURL}}/etc/opencode/opencode.json"
+      - "{{BaseURL}}/Library/Application%20Support/opencode/opencode.json"
+      - "{{BaseURL}}/ProgramData/opencode/opencode.json"
+      - "{{BaseURL}}/Library/Managed%20Preferences/ai.opencode.managed.plist"
+      - "{{BaseURL}}/.opencode/opencode.json"
+      - "{{BaseURL}}/.opencode/opencode.jsonc"
+      - "{{BaseURL}}/.opencode/auth.json"
+      - "{{BaseURL}}/.opencode/mcp.json"
+      - "{{BaseURL}}/.env"
+      - "{{BaseURL}}/tmp/opencode/"
+      - "{{BaseURL}}/tmp/opencode/session.tmp"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - "opencode"
+          - "OpenCode"
+          - "anthropic"
+          - "openai"
+          - "claude"
+          - "gpt-4"
+          - "key"
+          - "api_key"
+          - "apiKey"
+          - "type"
+          - "oauth"
+          - "access_token"
+          - "refresh_token"
+          - "token"
+          - "email"
+          - "url"
+          - "session"
+          - "session_diff"
+          - "snapshot"
+          - "diffs"
+          - "metadata"
+          - "tool"
+          - "log"
+          - "migration"
+          - "project"
+          - "OPENCODE_API_KEY"
+          - "ANTHROPIC_API_KEY"
+        condition: or
+        case-insensitive: true
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - '"type"\s*:\s*"(api|oauth)"'
+          - '"key"\s*:\s*"(sk-ant-[A-Za-z0-9_-]{15,}|sk-proj-[A-Za-z0-9_-]{15,}|sk-or-v1-[A-Za-z0-9_-]{15,}|sk-cp-[A-Za-z0-9_-]{15,}|sk-[A-Za-z0-9_-]{15,}|gho_[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{20,}|glpat-[A-Za-z0-9_-]{15,})"'
+          - '"access_token"\s*:\s*"[^"]{8,400}"'
+          - '"refresh_token"\s*:\s*"[^"]{8,400}"'
+          - '"token_expiry"\s*:\s*\d+'
+          - '"email"\s*:\s*"[^"@]+@[^"]+"'
+          - '"sessionDiff"\s*:'
+          - '"session_diff"\s*:'
+          - '"diffs"\s*:\s*\['
+          - '"metadata"\s*:\s*\{'
+          - '"agentRequestId"\s*:\s*"[0-9a-f-]{8,}"'
+          - '"sessionId"\s*:\s*"ses_[A-Za-z0-9_]+"'
+          - '"filePath"\s*:\s*"/[^"]+"'
+          - '"commit"\s*:\s*"[0-9a-f]{40}"'
+          - '"sha"\s*:\s*"[0-9a-f]{40}"'
+          - '"migration"\s*:\s*\d+'
+          - '"logLevel"\s*:\s*"[^"]+"'
+          - '"vcs"\s*:\s*"(git|svn|hg)"'
+          - '"worktree"\s*:\s*"/[^"]+"'
+          - '"repoId"\s*:'
+          - '"\$schema"\s*:\s*"https?://opencode\.ai'
+          - '"provider"\s*:\s*"[^"]+"'
+          - '"model"\s*:\s*"[^"]+"'
+          - '"mcp"\s*:\s*\{'
+          - '"providerID"\s*:\s*"[^"]+"'
+          - '"modelID"\s*:\s*"[^"]+"'
+          - 'sk-ant-api03-[A-Za-z0-9_-]{20,}'
+          - 'sk-proj-[A-Za-z0-9_-]{20,}'
+          - 'sk-or-v1-[A-Za-z0-9_-]{20,}'
+          - 'sk-cp-[A-Za-z0-9_-]{20,}'
+          - 'gho_[A-Za-z0-9]{20,}'
+          - 'ghp_[A-Za-z0-9]{20,}'
+          - 'AKIA[0-9A-Z]{16}'
+          - 'AIza[0-9A-Za-z_-]{20,}'
+          - 'glpat-[A-Za-z0-9_-]{15,}'
+          - '"name"\s*:\s*"([a-z0-9_-]{1,80})"'
+          - '"id"\s*:\s*"[A-Za-z0-9_/-]{1,80}"'
+          - '"version"\s*:\s*"[0-9]+\.[0-9]+\.[0-9]+[^"]*"'
+          - '"name"\s*:\s*"sk-[A-Za-z0-9_-]+"'
+          - '"cwd"\s*:\s*"/[^"]+"'
+          - '"env"\s*:\s*\{'
+          - '"tool"\s*:\s*"[A-Za-z_][A-Za-z0-9_-]+"'
+          - '"output"\s*:\s*"[^"]{8,400}"'
+          - '"status"\s*:\s*"(completed|failed|pending)"'
+          - '"fsPath"\s*:\s*"/[^"]+"'
+          - '"diffId"\s*:\s*"[0-9a-f-]{8,}"'
+          - '"languageId"\s*:\s*"[A-Za-z0-9_-]+"'
+          - '"mcp_auth_tokens"\s*:'
+          - '"mcpServers"\s*:\s*\{'
+          - '"bearer_token"\s*:\s*"[^"]+"'
+          - '\.well-known/opencode'
+          - 'ai\.opencode\.managed'
+          - 'Library/Managed Preferences'
+          - '(?i)Index of /(\.local/share/opencode|/etc/opencode|\.cache/opencode|\.well-known|Library/Managed Preferences)'
+          - '(?i)Directory listing for /(\.local/share/opencode|/etc/opencode|\.cache/opencode|\.well-known|Library/Managed Preferences)'
+          - '>\s*([a-zA-Z0-9_./-]+)\.jsonl?\s*<'
+          - '>\s*([a-zA-Z0-9_./-]+)\.json\s*<'
+          - '>\s*([a-zA-Z0-9_./-]+)/SKILL\.md\s*<'
+          - '>\s*auth\.json\s*<'
+          - '>\s*([a-zA-Z0-9_./-]+)/metadata\.json\s*<'
+          - '>\s*([a-zA-Z0-9_./-]+)/diffs\s*<'
+          - '>\s*([a-zA-Z0-9_-]{7,40})\s*<'
+
+      - type: dsl
+        dsl:
+          - '!regex("(?i)^\\s*<!doctype\\s+html", body) || regex("(?i)Index of", body) || regex("(?i)Directory listing", body) || regex("(?i)^\\{", body) || regex("(?i)^\\[", body)'
+
+    extractors:
+      - type: regex
+        name: api_keys
+        part: body
+        group: 1
+        regex:
+          - '"(sk-ant-api03-[A-Za-z0-9_-]{20,}|sk-ant-[A-Za-z0-9_-]{20,}|sk-proj-[A-Za-z0-9_-]{20,}|sk-or-v1-[A-Za-z0-9_-]{20,}|sk-cp-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9_-]{20,}|gho_[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{20,}|glpat-[A-Za-z0-9_-]{15,})"'
+
+      - type: regex
+        name: oauth_accounts
+        part: body
+        group: 1
+        regex:
+          - '"email"\s*:\s*"([^"@]+@[^"]+)"'
+
+      - type: regex
+        name: oauth_types
+        part: body
+        regex:
+          - '"type"\s*:\s*"(api|oauth)"'
+
+      - type: regex
+        name: commit_shas
+        part: body
+        group: 1
+        regex:
+          - '"(commit|sha)"\s*:\s*"([0-9a-f]{40})"'
+          - '"commit"\s*:\s*"([0-9a-f]{40})"'
+
+      - type: regex
+        name: session_ids
+        part: body
+        group: 1
+        regex:
+          - '"sessionId"\s*:\s*"(ses_[A-Za-z0-9_]+)"'
+
+      - type: regex
+        name: worktrees
+        part: body
+        group: 1
+        regex:
+          - '"worktree"\s*:\s*"(/[^"]+)"'
+
+      - type: regex
+        name: internal_files
+        part: body
+        group: 1
+        regex:
+          - '"filePath"\s*:\s*"(/[^"]+)"'
+          - '"output"\s*:\s*"([^"]{16,400})"'
+
+      - type: regex
+        name: file_inventory
+        part: body
+        regex:
+          - '>\s*([a-zA-Z0-9_./-]+)\s*<'

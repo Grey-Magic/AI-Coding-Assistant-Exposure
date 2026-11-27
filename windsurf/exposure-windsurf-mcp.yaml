@@ -1,0 +1,120 @@
+id: exposure-windsurf-mcp
+
+info:
+  name: Windsurf - MCP Config with Embedded Tokens Exposure
+  author: cuongnm
+  severity: critical
+  description: |
+    Windsurf stores MCP server configurations in multiple
+    plaintext JSON files: `~/.windsurf/mcp.json`,
+    `~/.codeium/windsurf/mcp_config.json`, and
+    `~/.config/Codeium/Windsurf/mcp_config.json`.
+
+    MCP server `env` blocks frequently contain API keys,
+    database credentials, and OAuth tokens in plaintext.
+  impact: |
+    Disclosure of all MCP server credentials including GitHub
+    tokens, database passwords, API keys, and custom server
+    authentication.
+  remediation: |
+    Block MCP config files at the web server. Use environment
+    variable references instead of inline secrets.
+  reference:
+    - https://docs.windsurf.com/
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:N
+    cvss-score: 9.8
+    cwe-id: CWE-256
+  metadata:
+    verified: true
+    max-request: 10
+    vendor: codeium
+    product: windsurf
+  tags: exposure,info-leak,windsurf,codeium,mcp,api-key,tokens,config,ai
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.windsurf/mcp.json"
+      - "{{BaseURL}}/.windsurf/mcp_config.json"
+      - "{{BaseURL}}/.codeium/windsurf/mcp_config.json"
+      - "{{BaseURL}}/.config/Codeium/Windsurf/mcp_config.json"
+      - "{{BaseURL}}/.codeium/mcp_config.json"
+      - "{{BaseURL}}/.codeium/windsurf/settings.json"
+      - "{{BaseURL}}/.config/Windsurf/User/globalStorage/"
+      - "{{BaseURL}}/Library/Application%20Support/Windsurf/User/globalStorage/"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - "mcpServers"
+          - "command"
+          - "args"
+          - "env"
+          - "windsurf"
+          - "Windsurf"
+          - "codeium"
+          - "cascade"
+          - "Cascade"
+        condition: or
+        case-insensitive: true
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - '"mcpServers"\s*:\s*\{'
+          - '"command"\s*:\s*"(npx|node|python|bash|uvx)"'
+          - '"env"\s*:\s*\{'
+          - '"GITHUB_TOKEN"\s*:\s*"gh[po]_[A-Za-z0-9]{20,}"'
+          - '"DATABASE_URL"\s*:\s*"postgres(ql)?://[^"]+"'
+          - '"API_KEY"\s*:\s*"[A-Za-z0-9_-]{20,}"'
+          - '"SECRET"\s*:\s*"[A-Za-z0-9_-]{20,}"'
+          - '"TOKEN"\s*:\s*"[A-Za-z0-9_-]{20,}"'
+          - '"PASSWORD"\s*:\s*"[^"]{8,}"'
+          - 'sk-[A-Za-z0-9_-]{20,}'
+          - 'gh[po]_[A-Za-z0-9]{20,}'
+          - 'AKIA[0-9A-Z]{16}'
+          - 'AIza[0-9A-Za-z_-]{20,}'
+
+      - type: dsl
+        dsl:
+          - 'regex("(?i)^\\s*<!doctype\\s+html", body) || regex("(?i)^\\{", body)'
+
+    extractors:
+      - type: regex
+        name: mcp_server_names
+        part: body
+        group: 1
+        regex:
+          - '"([a-zA-Z0-9_-]+)"\s*:\s*\{\s*"command"'
+
+      - type: regex
+        name: embedded_tokens
+        part: body
+        group: 1
+        regex:
+          - '"([A-Z_]+)"\s*:\s*"(gh[po]_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{20,}|[^"]{20,})"'
+
+      - type: regex
+        name: mcp_commands
+        part: body
+        group: 1
+        regex:
+          - '"command"\s*:\s*"([^"]+)"'
+
+      - type: regex
+        name: file_inventory
+        part: body
+        regex:
+          - '>\s*([a-zA-Z0-9_./-]+)\s*<'

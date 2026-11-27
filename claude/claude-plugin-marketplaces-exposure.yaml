@@ -1,0 +1,35 @@
+# ============================================================
+# Nuclei config: Claude Code plugin marketplace + installed plugin cache
+# What it covers: .claude-plugin/plugin.json,
+#                 .claude-plugins/marketplace.json,
+#                 ~/.claude/plugins/ (known_marketplaces.json,
+#                 installed plugin cache, cloned plugin source).
+# Severity     : high
+# Use:
+#   nuclei -config claude/claude-plugin-marketplaces-exposure.yaml -t claude/ \
+#          -u https://target.example.com
+# ============================================================
+
+template-directory: claude
+custom-templates-directory: claude
+
+tags: claude-plugins,claude-marketplace
+
+severity: critical,high,medium,low,info
+bulk-size: 25
+concurrency: 25
+rate-limit: 150
+timeout: 10
+retries: 1
+
+update-check: false
+stats: true
+stats-interval: 60
+silent: false
+verbose: false
+
+http:
+  - name: claude-plugins
+    unsafe: false
+    redirect: false
+    max-redirects: 2

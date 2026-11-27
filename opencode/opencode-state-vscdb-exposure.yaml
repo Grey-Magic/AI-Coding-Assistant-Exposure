@@ -1,0 +1,37 @@
+# ============================================================
+# Nuclei config: OpenCode - opencode.db SQLite (20-table)
+# What it covers: ~/.local/share/opencode/opencode.db with
+#                 session/message/part (V1), session_v2/
+#                 session_message/event (V2), account/credential/
+#                 account_state (plaintext OAuth tokens), project,
+#                 todo, permission, workspace, migration. Plus
+#                 opencode.db-wal and opencode.db-shm sidecars.
+# Severity     : critical (plaintext OAuth tokens in `account`)
+# Use:
+#   nuclei -config opencode/opencode-state-vscdb-exposure.yaml -t opencode/ \
+#          -u https://target.example.com
+# ============================================================
+
+template-directory: opencode
+custom-templates-directory: opencode
+
+tags: opencode,sqlite,opencode-db,chat-history,credentials,oauth,tokens,ai,forensics,privacy
+
+severity: critical,high,medium,low,info
+bulk-size: 25
+concurrency: 25
+rate-limit: 150
+timeout: 10
+retries: 1
+
+update-check: false
+stats: true
+stats-interval: 60
+silent: false
+verbose: false
+
+http:
+  - name: opencode-state-vscdb
+    unsafe: false
+    redirect: false
+    max-redirects: 2

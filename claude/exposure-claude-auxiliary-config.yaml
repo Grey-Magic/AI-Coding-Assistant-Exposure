@@ -1,0 +1,195 @@
+id: exposure-claude-auxiliary-config
+
+info:
+  name: Claude Code - Auxiliary Config (LSP, Monitors, Themes, Plugin Manifest, Managed Settings)
+  author: cuongnm
+  severity: medium
+  description: |
+    Auxiliary Claude Code configuration surfaces that don't
+    fit the dedicated exposure templates:
+
+      - `.claude/.lsp.json` — Language Server Protocol server
+        definitions for code intelligence plugins. Plaintext
+        JSON; contains the LSP server command, args, and
+        transport. Frequently carries internal repository URLs
+        and on-the-fly package specs (`npx -y @internal/lsp`).
+
+      - `.claude/monitors/monitors.json` — Background monitor
+        configurations (introduced in the plugins ref). Plaintext
+        JSON; describes long-running watchers Claude Code spins
+        up. May carry webhook URLs and credential env-var names.
+
+      - `.claude/themes/*.json` — Custom color themes (cosmetic;
+        included for completeness — no recon value, low severity).
+
+      - `.claude-plugin/plugin.json` — Plugin manifest at the
+        plugin's repo root (distinct from `.claude/plugins/`
+        which is the cache). Contains plugin name, version,
+        description, author. When this is at a project's repo
+        root, it usually means the project IS a Claude Code
+        plugin and the entire `skills/`, `commands/`,
+        `agents/`, `hooks/` tree next to it is plugin source.
+
+      - `.claude-plugin/marketplace.json` — Also a plugin
+        surface, but covered by
+        `exposure-claude-plugin-marketplaces.yaml`.
+
+      - `managed-settings.json` — Enterprise-managed config
+        delivered via MDM / claude.ai console / server. On
+        Linux the canonical path is
+        `/etc/claude-code/managed-settings.json`. Windows:
+        `C:\Program Files\ClaudeCode\managed-settings.json`.
+        Contains organization-wide permissions, allow/deny
+        lists, availableModels, telemetry. Disclosing it
+        fingerprints the security policy of the org (which
+        commands they globally allow, which models are
+        available) and the lock-down posture.
+
+    Severity is medium because the recon value is real but the
+    disclosure is rarely as credential-heavy as `.claude.json`
+    or the transcripts. `managed-settings.json` is the most
+    useful single file here (full security-policy fingerprint).
+  impact: |
+    Disclosure of LSP server definitions (internal package
+    names), background-monitor webhook URLs, plugin
+    inventory/version info (when the project is itself a plugin
+    repo), and the organization's security-policy fingerprint
+    via managed-settings.
+  remediation: |
+    Block `.claude-plugin/`, `.claude/.lsp.json`,
+    `.claude/monitors/`, and `.claude/themes/` at the web
+    server or CDN. Static site generators must exclude
+    `.claude/**` from publish output. Enterprise-managed
+    settings are deployed via MDM and shouldn't be reachable
+    from the same web server the developer uses.
+  reference:
+    - https://code.claude.com/docs/en/plugins-reference
+    - https://code.claude.com/docs/en/plugins
+    - https://code.claude.com/docs/en/configuration
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N
+    cvss-score: 5.3
+    cwe-id: CWE-200
+  metadata:
+    verified: true
+    max-request: 8
+    vendor: anthropic
+    product: claude-code
+  tags: exposure,info-leak,claude,claude-code,claude-lsp,claude-monitors,claude-themes,claude-plugin,claude-managed,anthropic,ai
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.claude-plugin/plugin.json"
+      - "{{BaseURL}}/.claude/.lsp.json"
+      - "{{BaseURL}}/.claude/monitors/monitors.json"
+      - "{{BaseURL}}/.claude/themes/"
+      - "{{BaseURL}}/.claude/themes/index.json"
+      - "{{BaseURL}}/managed-settings.json"
+      - "{{BaseURL}}/etc/claude-code/managed-settings.json"
+      - "{{BaseURL}}/Library/Application%20Support/ClaudeCode/managed-settings.json"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - "claude"
+          - "Claude"
+          - "anthropic"
+          - "Anthropic"
+          - "plugin"
+          - "lsp"
+          - "languageServer"
+          - "language-server"
+          - "language_server"
+          - "monitor"
+          - "monitors"
+          - "theme"
+          - "themes"
+          - "colors"
+          - "permissions"
+          - "availableModels"
+          - "managed"
+          - "telemetry"
+          - "name"
+          - "version"
+          - "description"
+        condition: or
+        case-insensitive: true
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - '"languageServer"\s*:\s*\{'
+          - '"languageServer"\s*:\s*\['
+          - '"command"\s*:\s*"[^"]+"'
+          - '"transport"\s*:\s*"(stdio|tcp|socket)"'
+          - '"servers"\s*:\s*\{'
+          - '"monitors"\s*:\s*\{'
+          - '"monitors"\s*:\s*\['
+          - '"webhook"\s*:\s*"https?://'
+          - '"availableModels"\s*:\s*\['
+          - '"theme"\s*:\s*"[^"]{1,80}"'
+          - '"colors"\s*:\s*\{'
+          - '"permissions"\s*:\s*\{'
+          - '"allow"\s*:\s*\['
+          - '"deny"\s*:\s*\['
+          - '"name"\s*:\s*"[^"]{1,80}"'
+          - '"version"\s*:\s*"[0-9]+\.[0-9]+\.[0-9]+'
+          - '"author"\s*:\s*\{'
+          - '(?i)Index of /\.(claude/themes|claude/monitors|claude-plugin)'
+          - '(?i)Directory listing for /\.(claude/themes|claude/monitors|claude-plugin)'
+
+      - type: dsl
+        dsl:
+          - '!regex("(?i)^\\s*<!doctype\\s+html", body) || regex("(?i)Index of", body) || regex("(?i)Directory listing", body) || regex("(?i)^\\{", body)'
+
+    extractors:
+      - type: regex
+        name: lsp_servers
+        part: body
+        regex:
+          - '"command"\s*:\s*"([^"]+)"'
+
+      - type: regex
+        name: monitor_webhooks
+        part: body
+        regex:
+          - '"webhook"\s*:\s*"(https?://[^"]+)"'
+
+      - type: regex
+        name: available_models
+        part: body
+        group: 1
+        regex:
+          - '"availableModels"\s*:\s*\[\s*"([^"]+)"'
+
+      - type: regex
+        name: plugin_name
+        part: body
+        group: 1
+        regex:
+          - '"name"\s*:\s*"([^"]{1,80})"'
+
+      - type: regex
+        name: plugin_version
+        part: body
+        group: 1
+        regex:
+          - '"version"\s*:\s*"([0-9]+\.[0-9]+\.[0-9]+[^"]*)"'
+
+      - type: regex
+        name: permissions_allow
+        part: body
+        regex:
+          - '"allow"\s*:\s*\[\s*"([^"]+)"'

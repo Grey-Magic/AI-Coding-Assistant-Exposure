@@ -1,0 +1,36 @@
+# ============================================================
+# Nuclei config: Claude Code multi-agent IPC mailbox, teams,
+#                coordinator, live todos, usage-data
+# What it covers: ~/.claude/work/ipc/ (subagent mailbox),
+#                 ~/.claude/work/agent-teams/,
+#                 ~/.claude/work/coordinator/,
+#                 ~/.claude/todos/, ~/.claude/usage-data/.
+# Severity     : high (mailbox reveals in-flight agent tasks)
+# Use:
+#   nuclei -config claude/claude-agent-ipc-exposure.yaml -t claude/ \
+#          -u https://target.example.com
+# ============================================================
+
+template-directory: claude
+custom-templates-directory: claude
+
+tags: claude-agents,claude-swarm,claude-ipc,claude-todos,claude-coordinator
+
+severity: critical,high,medium,low,info
+bulk-size: 25
+concurrency: 25
+rate-limit: 150
+timeout: 10
+retries: 1
+
+update-check: false
+stats: true
+stats-interval: 60
+silent: false
+verbose: false
+
+http:
+  - name: claude-agent-ipc
+    unsafe: false
+    redirect: false
+    max-redirects: 2

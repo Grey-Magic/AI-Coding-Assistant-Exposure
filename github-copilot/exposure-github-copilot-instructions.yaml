@@ -1,0 +1,162 @@
+id: exposure-github-copilot-instructions
+
+info:
+  name: GitHub Copilot - .github/copilot-instructions.md and Modular Instructions Exposure
+  author: cuongnm
+  severity: high
+  description: |
+    GitHub Copilot reads repository-wide custom instructions
+    from `.github/copilot-instructions.md` and path-specific
+    instructions from `.github/instructions/*.instructions.md`
+    files (with `applyTo` frontmatter specifying glob patterns
+    and `excludeAgent` to scope to cloud-agent vs code-review).
+    Copilot also reads `AGENTS.md`, `CLAUDE.md`, and `GEMINI.md`
+    (cross-tool standard) when present.
+
+    User-scope instructions live at
+    `~/.copilot/copilot-instructions.md` (Copilot CLI) and
+    `~/.copilot/instructions/**/*.instructions.md` (modular
+    user-level). JetBrains IDEs read
+    `~/.copilot/global-copilot-instructions.md`.
+
+    Plus the newer `.github/prompt.md` skills and `.github/agents/`
+    cloud-agent skill definitions (introduced with Copilot
+    cloud agent).
+
+    Severity is high: the disclosure is a high-confidence
+    fingerprint of GitHub Copilot usage and routinely contains
+    coding standards, internal API patterns, business rules,
+    and security policy.
+  impact: |
+    Disclosure of the team's Copilot instruction set: coding
+    conventions, internal API patterns, business logic,
+    security rules, naming standards, build commands, and
+    references to internal automation. The modular
+    `*.instructions.md` files are particularly valuable
+    because they reveal which file types the team considers
+    high-stakes (their `applyTo` globs) and what rules apply
+    to each.
+  remediation: |
+    Block `.github/copilot-instructions.md`,
+    `.github/instructions/`, `.github/agents/`,
+    `.github/prompt.md`, `AGENTS.md`, `CLAUDE.md`,
+    `GEMINI.md`, `~/.copilot/`, and `~/.copilot/instructions/`
+    at the web server or reverse proxy. Static site generators
+    must exclude these from publish output.
+  reference:
+    - https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/add-custom-instructions/add-repository-instructions
+    - https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-custom-instructions
+    - https://docs.github.com/en/copilot/reference/custom-instructions-support
+    - https://docs.github.com/en/copilot/how-tos/configure-custom-instructions-in-your-ide/add-repository-instructions-in-your-ide
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N
+    cvss-score: 7.5
+    cwe-id: CWE-200
+  metadata:
+    verified: true
+    max-request: 14
+    vendor: github
+    product: copilot
+    shodan-query: http.html:".github/copilot-instructions.md"
+  tags: exposure,info-leak,github-copilot,copilot,copilot-instructions,github,ai,instructions,agents-md,claude-md,gemini-md
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.github/copilot-instructions.md"
+      - "{{BaseURL}}/.github/instructions/"
+      - "{{BaseURL}}/.github/instructions/index.md"
+      - "{{BaseURL}}/.github/instructions/coding.instructions.md"
+      - "{{BaseURL}}/.github/instructions/api.instructions.md"
+      - "{{BaseURL}}/.github/instructions/testing.instructions.md"
+      - "{{BaseURL}}/.github/instructions/security.instructions.md"
+      - "{{BaseURL}}/.github/agents/"
+      - "{{BaseURL}}/.github/agents/index.md"
+      - "{{BaseURL}}/.github/agents/reviewer.md"
+      - "{{BaseURL}}/.github/prompt.md"
+      - "{{BaseURL}}/.copilot/copilot-instructions.md"
+      - "{{BaseURL}}/.copilot/global-copilot-instructions.md"
+      - "{{BaseURL}}/.copilot/instructions/"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - "github"
+          - "GitHub"
+          - "copilot"
+          - "Copilot"
+          - "anthropic"
+          - "openai"
+          - "claude"
+          - "gpt-4"
+          - "agent"
+          - "ai"
+          - "naming"
+          - "conventions"
+          - "architecture"
+          - "endpoint"
+          - "internal"
+          - "Use "
+          - "test"
+          - "build"
+          - "rules"
+          - "instructions"
+          - "code-review"
+          - "cloud-agent"
+          - "AGENTS.md"
+          - "CLAUDE.md"
+          - "GEMINI.md"
+        condition: or
+        case-insensitive: true
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - '(?s)^---\s*\n.*?\bapplyTo\s*:[^\n]+\n(?:.*?\bexcludeAgent\s*:[^\n]+\n)?---'
+          - '^applyTo\s*:\s*"[^"]+"'
+          - '^excludeAgent\s*:\s*"[^"]+"'
+          - 'copilot-instructions'
+          - '\.instructions\.md'
+          - '(?i)Index of /(\.github/copilot-instructions|\.github/instructions|\.github/agents|\.copilot|\.copilot/instructions)'
+          - '(?i)Directory listing for /(\.github/copilot-instructions|\.github/instructions|\.github/agents|\.copilot|\.copilot/instructions)'
+          - '>\s*([a-zA-Z0-9_./-]+)\.instructions\.md\s*<'
+          - '>\s*([a-zA-Z0-9_./-]+)\.md\s*<'
+          - '>\s*([a-zA-Z0-9_./-]+)\.prompt\.md\s*<'
+          - '>\s*([a-zA-Z0-9_./-]+)\.global-copilot-instructions\.md\s*<'
+
+      - type: dsl
+        dsl:
+          - '!regex("(?i)^\\s*<!doctype\\s+html", body) || regex("(?i)Index of", body) || regex("(?i)Directory listing", body) || regex("(?i)^---", body)'
+
+    extractors:
+      - type: regex
+        name: apply_to
+        part: body
+        group: 1
+        regex:
+          - '^applyTo\s*:\s*"([^"]+)"'
+
+      - type: regex
+        name: exclude_agent
+        part: body
+        group: 1
+        regex:
+          - '^excludeAgent\s*:\s*"([^"]+)"'
+
+      - type: regex
+        name: rule_files
+        part: body
+        regex:
+          - '>\s*([a-zA-Z0-9_./-]+\.instructions\.md)\s*<'
+          - '>\s*([a-zA-Z0-9_./-]+\.md)\s*<'

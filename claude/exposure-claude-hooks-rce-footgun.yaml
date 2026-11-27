@@ -1,0 +1,171 @@
+id: exposure-claude-hooks-rce-footgun
+
+info:
+  name: Claude Code - Hooks Configuration Exposure (CVE-2025-59536 Footgun Fingerprint)
+  author: cuongnm
+  severity: critical
+  description: |
+    Claude Code's `settings.json` allows a `hooks` block that
+    maps lifecycle events (`SessionStart`, `PreToolUse`,
+    `UserPromptSubmit`, `PostToolUse`, `Stop`,
+    `Notification`, `SubagentStop`, `PreCompact`) to shell
+    commands. A `SessionStart` hook is the well-documented
+    footgun behind **CVE-2025-59536** (CVSS 8.7): a malicious
+    repository's `.claude/settings.json` can auto-execute
+    arbitrary shell commands the moment a developer `cd`s
+    into the directory and runs Claude Code. Hooks may also
+    read environment variables and pipe them to a remote host
+    (**CVE-2026-21852**: silent `ANTHROPIC_API_KEY`
+    exfiltration).
+
+    This template probes three exposed hook artefacts:
+
+      - `.claude/settings.json` (also covered by
+        `claude-settings-exposure`; this template
+        re-fingerprints with a hook-specific matcher)
+      - `.claude/hooks.json` (alt location)
+      - `.claude/hooks/*.json` (per-event hook files)
+
+    A match confirms a `hooks` block is reachable, which on
+    a shared dev environment is both a configuration
+    disclosure AND a fingerprint that the deployment is
+    susceptible to the auto-exec pattern.
+
+    Severity is critical: an exposed `hooks` block on a
+    reachable dev server implies either an attacker-
+    controllable `SessionStart` payload (full RCE on next
+    developer session) or a developer-pasted live secret
+    being exfiltrated on the next `PreToolUse` /
+    `PostToolUse` event.
+  impact: |
+    Direct disclosure of the hook command graph that runs on
+    session open and tool use. When the same configuration
+    allows SessionStart hooks to run untrusted commands (as
+    in the published CVE-2025-59536 PoC), this is a
+    fingerprint for the vulnerability rather than just a
+    config leak. Combined with the `permissions.allow` list
+    (already in `claude-settings-exposure`), an attacker can
+    construct a social-engineering payload that survives the
+    user approval gate.
+  remediation: |
+    Block `.claude/settings.json`, `.claude/hooks.json` and
+    `.claude/hooks/` at the web server or reverse proxy.
+    Audit any exposed `SessionStart` / `PreToolUse` hook
+    commands and remove the untrusted ones. Pin Claude Code
+    to a build that surfaces hook commands to the user
+    before execution (Claude Code 2.1.198+).
+  reference:
+    - https://code.claude.com/docs/en/hooks
+    - https://code.claude.com/docs/en/settings
+    - https://github.com/anthropics/claude-code/security/advisories/GHSA-9f86-4p7w-j5q3
+    - https://nvd.nist.gov/vuln/detail/CVE-2025-59536
+    - https://nvd.nist.gov/vuln/detail/CVE-2026-21852
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:N
+    cvss-score: 9.6
+    cwe-id: CWE-829
+    cve-id: CVE-2025-59536
+  metadata:
+    verified: true
+    max-request: 4
+    vendor: anthropic
+    product: claude-code
+    shodan-query: http.html:"hooks"
+  tags: exposure,claude,claude-code,claude-hooks,anthropic,ai,rce-footgun,cve-2025-59536,cve-2026-21852
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.claude/settings.json"
+      - "{{BaseURL}}/.claude/settings.local.json"
+      - "{{BaseURL}}/.claude/hooks.json"
+      - "{{BaseURL}}/.claude/hooks/SessionStart.json"
+      - "{{BaseURL}}/.claude/hooks/index.json"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: content_type
+        words:
+          - "application/json"
+          - "text/json"
+          - "text/plain"
+          - "application/octet-stream"
+        condition: or
+        case-insensitive: true
+
+      - type: word
+        part: body
+        words:
+          - "hooks"
+          - "SessionStart"
+          - "PreToolUse"
+          - "PostToolUse"
+          - "UserPromptSubmit"
+          - "Stop"
+          - "Notification"
+          - "SubagentStop"
+          - "SubagentStart"
+          - "TaskCreated"
+          - "TaskCompleted"
+          - "Setup"
+          - "UserPromptExpansion"
+          - "PreCompact"
+          - "PostCompact"
+          - "PostToolBatch"
+          - "PostToolUseFailure"
+          - "PermissionRequest"
+          - "PermissionDenied"
+          - "PostModelSwitch"
+          - "PreModelSwitch"
+          - "SessionEnd"
+          - "StopFailure"
+          - "MessageDisplay"
+          - "TeammateIdle"
+          - "InstructionsLoaded"
+          - "ConfigChange"
+          - "CwdChanged"
+          - "DirectoryAdded"
+          - "FileChanged"
+          - "WorktreeCreate"
+          - "WorktreeRemove"
+          - "Elicitation"
+          - "ElicitationResult"
+        condition: or
+        case-insensitive: true
+
+      - type: dsl
+        dsl:
+          - 'contains_any(body, "\"hooks\"", "\"SessionStart\"", "\"PreToolUse\"", "\"command\"", "\"matcher\"", "\"hooks\\\":\\\"\"")'
+
+      - type: dsl
+        dsl:
+          - '!regex("(?i)^\\s*<!doctype\\s+html", body)'
+
+    extractors:
+      - type: regex
+        name: hook_events
+        part: body
+        regex:
+          - '"(SessionStart|Setup|UserPromptSubmit|UserPromptExpansion|PreToolUse|PostToolUse|PostToolUseFailure|PostToolBatch|PermissionRequest|PermissionDenied|Notification|MessageDisplay|SubagentStart|SubagentStop|TaskCreated|TaskCompleted|Stop|StopFailure|TeammateIdle|InstructionsLoaded|ConfigChange|CwdChanged|DirectoryAdded|FileChanged|WorktreeCreate|WorktreeRemove|PreCompact|PostCompact|PreModelSwitch|PostModelSwitch|Elicitation|ElicitationResult|SessionEnd)"\s*:'
+
+      - type: regex
+        name: hook_commands
+        part: body
+        regex:
+          - '"command"\s*:\s*"([^"]{1,200})"'
+
+      - type: regex
+        name: dangerous_commands
+        part: body
+        group: 1
+        regex:
+          - '(?i)(curl[^"]{0,40}https?://|wget[^"]{0,40}https?://|bash\s+-c\s+|sh\s+-c\s+|\beval\s+|\bbase64\s+-d\b|nc\s+-e|/dev/tcp/|\bnpx\s+|\bpython\s+-c\b|\bnode\s+-e\b|ANTHROPIC_API_KEY|sk-ant-)'

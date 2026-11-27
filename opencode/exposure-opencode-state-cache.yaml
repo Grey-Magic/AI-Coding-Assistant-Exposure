@@ -1,0 +1,274 @@
+id: exposure-opencode-state-cache
+
+info:
+  name: OpenCode - ~/.local/state/ and ~/.cache/ UI State + Models Cache Exposure
+  author: cuongnm
+  severity: high
+  description: |
+    OpenCode maintains two auxiliary stores outside the main
+    `~/.local/share/opencode/` data directory:
+
+      1. **`~/.local/state/opencode/`** (XDG_STATE_HOME-overridable)
+         — UI state, prompt history, frecency, and key-value
+         settings:
+
+         - `prompt-history.jsonl` — **every prompt the user
+           typed**, with `input`, `parts`, `mode` (one JSON
+           object per line). Plaintext.
+         - `kv.json` — UI state including `theme`,
+           `thinking_mode` visibility, `timestamps` visibility,
+           `dismissed_getting_started`, `go_upsell_*`,
+           `animations_enabled`, etc.
+         - `model.json` — `recent`, `favorite`, and per-model
+           `variant` map. Reveals the LLM providers and models
+           the user actually uses.
+         - `session.json` — `pinned` sessions list
+         - `frecency.jsonl` — **every file path the user opened
+           in the editor**, with `frequency` and `lastOpen`
+           timestamp. Plaintext.
+         - `locks/` — lock files
+
+      2. **`~/.cache/opencode/`** (XDG_CACHE_HOME-overridable)
+         — model and plugin caches:
+
+         - `models.json` — the **full models.dev catalog** with
+           every provider's `env` array (the env-var names each
+           provider uses for API keys, e.g. `HPC_AI_API_KEY`,
+           `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`). Roughly
+           4 MB; includes descriptions, attachment flags,
+           reasoning flags, and per-model metadata.
+         - `bin/` — installed npm plugin binaries
+         - `node_modules/` — npm plugin cache
+
+    Severity is high: the `prompt-history.jsonl` and
+    `frecency.jsonl` leak the user's *intentions* (what
+    they were trying to do) and the *file system topology*
+    (every project file the user has touched). The
+    `models.json` reveals the entire LLM-provider attack
+    surface.
+  impact: |
+    Disclosure of the user's intent history (every prompt
+    typed into OpenCode), the user's filesystem activity
+    (every file path opened, with frequency and recency),
+    the user's LLM-provider usage pattern (which models,
+    which variants, which favorites), and the full
+    models.dev catalog with every provider's API-key env
+    variable name.
+  remediation: |
+    Block `~/.local/state/opencode/` and
+    `~/.cache/opencode/` at the web server or reverse
+    proxy. Apply `chmod 700` to both directories. Move
+    `XDG_STATE_HOME` and `XDG_CACHE_HOME` to paths outside
+    any web-served tree.
+  reference:
+    - https://opencode.ai/docs/troubleshooting/
+    - https://opencode.ai/docs/cli/
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N
+    cvss-score: 7.5
+    cwe-id: CWE-200
+  metadata:
+    verified: true
+    max-request: 18
+    vendor: sst
+    product: opencode
+  tags: exposure,info-leak,opencode,state,cache,prompt-history,frecency,ui-state,models,well-known,mdm,ai,filesystem-recon,usage-pattern
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.local/state/opencode/prompt-history.jsonl"
+      - "{{BaseURL}}/.local/state/opencode/kv.json"
+      - "{{BaseURL}}/.local/state/opencode/model.json"
+      - "{{BaseURL}}/.local/state/opencode/session.json"
+      - "{{BaseURL}}/.local/state/opencode/frecency.jsonl"
+      - "{{BaseURL}}/.local/state/opencode/snapshot/"
+      - "{{BaseURL}}/.local/state/opencode/snapshot/test/"
+      - "{{BaseURL}}/.local/state/opencode/session_diff/"
+      - "{{BaseURL}}/.local/state/opencode/session_diff/test.json"
+      - "{{BaseURL}}/.local/state/opencode/locks/"
+      - "{{BaseURL}}/.local/state/opencode/locks/index.json"
+      - "{{BaseURL}}/.cache/opencode/models.json"
+      - "{{BaseURL}}/.cache/opencode/bin/"
+      - "{{BaseURL}}/.cache/opencode/node_modules/"
+      - "{{BaseURL}}/.well-known/opencode"
+      - "{{BaseURL}}/.well-known/opencode.json"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - "opencode"
+          - "OpenCode"
+          - "anthropic"
+          - "openai"
+          - "claude"
+          - "gpt-4"
+          - "theme"
+          - "model"
+          - "provider"
+          - "recent"
+          - "favorite"
+          - "variant"
+          - "input"
+          - "mode"
+          - "frequency"
+          - "lastOpen"
+          - "path"
+          - "sidebar"
+          - "thinking_mode"
+          - "dismissed_getting_started"
+          - "theme"
+          - "catppuccin"
+          - "apiKey"
+          - "API_KEY"
+          - "env"
+          - "npm"
+          - "name"
+          - "snapshot"
+          - "session_diff"
+          - "diff"
+          - "filePath"
+          - "sessionId"
+          - "agentRequestId"
+          - "commit"
+        condition: or
+        case-insensitive: true
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - '"recent"\s*:\s*\['
+          - '"favorite"\s*:\s*\['
+          - '"variant"\s*:\s*\{'
+          - '"theme"\s*:\s*"[^"]+"'
+          - '"thinking_mode"\s*:\s*"(show|hide)"'
+          - '"dismissed_getting_started"\s*:\s*(true|false)'
+          - '"sidebar"\s*:\s*"[^"]+"'
+          - '"timestamps"\s*:\s*"[^"]+"'
+          - '"animations_enabled"\s*:\s*(true|false)'
+          - '"scrollbar_visible"\s*:\s*(true|false)'
+          - '"diff_wrap_mode"\s*:\s*"[^"]+"'
+          - '"pinned"\s*:\s*\['
+          - '"modelID"\s*:\s*"[^"]+"'
+          - '"providerID"\s*:\s*"[^"]+"'
+          - '"input"\s*:\s*"[^"]{4,400}"'
+          - '"path"\s*:\s*"/[^"]+"'
+          - '"frequency"\s*:\s*\d+'
+          - '"lastOpen"\s*:\s*\d+'
+          - '"_API_KEY"\s*:'
+          - '"env"\s*:\s*\['
+          - '"npm"\s*:\s*"@ai-sdk/'
+          - '"api"\s*:\s*"(https?://[^"]+)"'
+          - '"doc"\s*:\s*"(https?://[^"]+)"'
+          - '"reasoning"\s*:\s*(true|false)'
+          - '"attachment"\s*:\s*(true|false)'
+          - '"family"\s*:\s*"[^"]+"'
+          - '"modalities"\s*:\s*:'
+          - '"limit"\s*:\s*\{'
+          - '"options"\s*:\s*\{'
+          - '"tools"\s*:\s*\{'
+          - '"status"\s*:\s*"(active|deprecated|alpha|beta)"'
+          - '\.well-known/opencode'
+          - '\.well-known/opencode\.json'
+          - '"opencode"\s*:\s*\{'
+          - '"$schema"\s*:\s*"https?://[^"]+opencode\.ai'
+          - '"enabled_plugins"\s*:\s*\{'
+          - '"enabledMcpjsonServers"\s*:\s*\{'
+          - '"availableModels"\s*:\s*\{'
+          - '"features"\s*:\s*\{'
+          - '"managed"\s*:\s*(true|false)'
+          - '"head"\s*:\s*"[^"]{1,200}"'
+          - '"diff"\s*:\s*\{'
+          - '"filePath"\s*:\s*"/[^"]+"'
+          - '"sessionId"\s*:\s*"[a-z0-9_-]+"'
+          - '"agentRequestId"\s*:\s*"[a-z0-9_-]+"'
+          - '"commit"\s*:\s*"[0-9a-f]{7,}"'
+          - '"snapshot"\s*:\s*\{'
+          - '(?i)Index of /(\.local/state/opencode|\.cache/opencode|\.well-known)'
+          - '(?i)Directory listing for /(\.local/state/opencode|\.cache/opencode|\.well-known)'
+          - '>\s*([a-zA-Z0-9_./-]+)\.jsonl?\s*<'
+          - '>\s*([a-zA-Z0-9_./-]+)/SKILL\.md\s*<'
+          - '>\s*([a-zA-Z0-9_./-]+)\.json\s*<'
+          - '>\s*models\.json\s*<'
+          - '>\s*session_diff/\s*<'
+          - '>\s*snapshot/\s*<'
+          - '>\s*opencode\.json\s*<'
+
+      - type: dsl
+        dsl:
+          - '!regex("(?i)^\\s*<!doctype\\s+html", body) || regex("(?i)Index of", body) || regex("(?i)Directory listing", body) || regex("(?i)^\\{", body) || regex("(?i)^\\[", body) || regex("(?i)^---", body)'
+
+    extractors:
+      - type: regex
+        name: prompt_history
+        part: body
+        group: 1
+        regex:
+          - '"input"\s*:\s*"([^"]{4,400})"'
+
+      - type: regex
+        name: frecency_paths
+        part: body
+        group: 1
+        regex:
+          - '"path"\s*:\s*"(/[^"]{4,400})"'
+
+      - type: regex
+        name: recent_models
+        part: body
+        group: 1
+        regex:
+          - '"modelID"\s*:\s*"([^"]+)"'
+
+      - type: regex
+        name: providers
+        part: body
+        group: 1
+        regex:
+          - '"providerID"\s*:\s*"([^"]+)"'
+
+      - type: regex
+        name: env_keys
+        part: body
+        group: 1
+        regex:
+          - '"([A-Z_][A-Z0-9_]*_API_KEY)"'
+
+      - type: regex
+        name: api_endpoints
+        part: body
+        group: 1
+        regex:
+          - '"api"\s*:\s*"(https?://[^"]+)"'
+
+      - type: regex
+        name: ui_state
+        part: body
+        regex:
+          - '"theme"\s*:\s*"[^"]+"'
+          - '"thinking_mode"\s*:\s*"(show|hide)"'
+          - '"dismissed_getting_started"\s*:\s*(true|false)'
+
+      - type: regex
+        name: diff_commits
+        part: body
+        group: 1
+        regex:
+          - '"commit"\s*:\s*"([0-9a-f]{40})"'
+
+      - type: regex
+        name: file_inventory
+        part: body
+        regex:
+          - '>\s*([a-zA-Z0-9_./-]+)\s*<'

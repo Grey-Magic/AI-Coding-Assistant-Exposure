@@ -1,0 +1,108 @@
+id: exposure-codex-agents
+
+info:
+  name: OpenAI Codex - .codex/agents Subagent Exposure
+  author: cuongnm
+  severity: medium
+  description: |
+    Codex supports custom subagents via TOML files under
+    .codex/agents/ (project) and ~/.codex/agents/ (user).
+    Each file defines name, description, model, effort,
+    maxTurns, tools, disallowedTools, skills, memory,
+    background, isolation (worktree).
+
+    Built-in types: default, worker, explorer. Custom agents
+    inherit sandbox policies unless overridden.
+
+    When a working directory is served over HTTP, every
+    .toml in the chain is unauthenticated-readable.
+  impact: |
+    Disclosure of the team's subagent library (roles,
+    prompts, tool allowlists, isolation modes).
+  remediation: |
+    Block `.codex/agents/` and `~/.codex/agents/` at the
+    web server, reverse proxy, or CDN.
+  reference:
+    - https://developers.openai.com/codex/concepts/customization
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N
+    cvss-score: 6.5
+    cwe-id: CWE-200
+  metadata:
+    verified: true
+    max-request: 8
+    vendor: openai
+    product: codex
+  tags: exposure,info-leak,codex,openai,agents,subagents,ai
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.codex/agents/"
+      - "{{BaseURL}}/.codex/agents/security-reviewer.toml"
+      - "{{BaseURL}}/.codex/agents/explorer.toml"
+      - "{{BaseURL}}/.codex/agents/test-runner.toml"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - "name"
+          - "description"
+          - "model"
+          - "effort"
+          - "maxTurns"
+          - "tools"
+          - "codex"
+          - "agent"
+        condition: or
+        case-insensitive: true
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - 'name\s*=\s*"[^"]+"'
+          - 'description\s*=\s*"[^"]+"'
+          - 'model\s*=\s*"[^"]+"'
+          - 'effort\s*=\s*"[^"]+"'
+          - 'maxTurns\s*=\s*\d+'
+          - 'tools\s*=\s*\['
+          - 'disallowedTools\s*=\s*\['
+          - 'isolation\s*=\s*"worktree"'
+          - '(?i)Index of /.*agents'
+          - '(?i)Directory listing for /.*agents'
+
+      - type: dsl
+        dsl:
+          - '!regex("(?i)^\\s*<!doctype\\s+html", body) || regex("(?i)Index of", body) || regex("(?i)Directory listing", body)'
+
+    extractors:
+      - type: regex
+        name: agent_name
+        part: body
+        group: 1
+        regex:
+          - 'name\s*=\s*"([^"]+)"'
+
+      - type: regex
+        name: agent_model
+        part: body
+        group: 1
+        regex:
+          - 'model\s*=\s*"([^"]+)"'
+
+      - type: regex
+        name: file_inventory
+        part: body
+        regex:
+          - '>\s*([a-zA-Z0-9_./-]+\.toml)\s*<'

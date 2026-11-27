@@ -1,0 +1,135 @@
+id: exposure-codex-config
+
+info:
+  name: OpenAI Codex - .codex/config.toml and ~/.codex/config.toml Exposure
+  author: cuongnm
+  severity: high
+  description: |
+    Codex reads configuration from `config.toml` at two scopes:
+
+      1. **User-scope**: `~/.codex/config.toml` (CODEX_HOME-overridable,
+         defaults to `~/.codex`). Contains model, provider, approval
+         policy, sandbox, network, shell environment, project_doc
+         settings, hooks, agent roles, MCP servers, profile
+         definitions, history, file_opener, tui, notify, and the
+         `model_providers` map.
+
+      2. **Project-scope**: `.codex/config.toml` inside the repo
+         (walked from Git root to cwd, closest wins). Contains
+         project-specific overrides for model, sandbox, hooks,
+         skills, and `project_doc_*` knobs. Loaded only when
+         the project is trusted.
+
+    Additional profile files live as `~/.codex/<profile>.config.toml`
+    and are selected via `--profile`.
+
+    Severity is high: the disclosure is a high-confidence
+    fingerprint of Codex usage and routinely contains provider
+    credentials, approval policies, and sandbox constraints.
+  impact: |
+    Disclosure of the team's Codex configuration (model,
+    provider, sandbox, approval policy, network, hooks, MCP
+    servers, profile definitions) and the user's personal
+    Codex preferences.
+  remediation: |
+    Block `.codex/config.toml` and `~/.codex/config.toml` at
+    the web server, reverse proxy, or CDN. Do not serve
+    repository roots or home directories over HTTP.
+  reference:
+    - https://developers.openai.com/codex/config-advanced
+    - https://github.com/openai/codex/blob/main/codex-rs/core/src/config.rs
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N
+    cvss-score: 7.5
+    cwe-id: CWE-200
+  metadata:
+    verified: true
+    max-request: 8
+    vendor: openai
+    product: codex
+  tags: exposure,info-leak,codex,openai,config,toml,ai,providers,approval,sandbox
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.codex/config.toml"
+      - "{{BaseURL}}/.codex/config.yaml"
+      - "{{BaseURL}}/.codex/config.json"
+      - "{{BaseURL}}/.codex/profile.config.toml"
+      - "{{BaseURL}}/config.toml"
+      - "{{BaseURL}}/AGENTS.md"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - "codex"
+          - "Codex"
+          - "openai"
+          - "model"
+          - "provider"
+          - "sandbox"
+          - "approval"
+          - "project_doc"
+          - "mcp"
+          - "profile"
+          - "history"
+        condition: or
+        case-insensitive: true
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - '\[model\]'
+          - '\[model_providers\]'
+          - '\[sandbox\]'
+          - '\[approval\]'
+          - '\[project_doc\]'
+          - 'project_doc_max_bytes'
+          - 'project_doc_fallback_filenames'
+          - '\[hooks\]'
+          - '\[profiles\]'
+          - '\[history\]'
+          - 'AGENTS.md'
+
+      - type: dsl
+        dsl:
+          - '!regex("(?i)^\\s*<!doctype\\s+html", body) || regex("(?i)Index of", body) || regex("(?i)Directory listing", body)'
+
+    extractors:
+      - type: regex
+        name: model_provider
+        part: body
+        group: 1
+        regex:
+          - 'model_provider\s*=\s*"([^"]+)"'
+
+      - type: regex
+        name: approval_policy
+        part: body
+        group: 1
+        regex:
+          - 'approval\s*=\s*"([^"]+)"'
+
+      - type: regex
+        name: sandbox_mode
+        part: body
+        group: 1
+        regex:
+          - 'sandbox_mode\s*=\s*"([^"]+)"'
+
+      - type: regex
+        name: file_inventory
+        part: body
+        regex:
+          - '>\s*([a-zA-Z0-9_./-]+config\.[a-z]+)\s*<'

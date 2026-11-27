@@ -1,0 +1,36 @@
+# ============================================================
+# Nuclei config: Google Gemini CLI - GEMINI.md, .gemini/ settings
+# What it covers: project-scope GEMINI.md, GEMINI.ignore,
+#                 .gemini/settings.json, .gemini/system.md,
+#                 .gemini/commands/, .gemini/extensions/;
+#                 user-scope ~/.gemini/GEMINI.md,
+#                 ~/.gemini/settings.json, ~/.gemini/.env.
+# Severity     : high (critical if ~/.gemini/.env is exposed)
+# Use:
+#   nuclei -config gemini-cli/gemini-cli-config-exposure.yaml -t gemini-cli/ \
+#          -u https://target.example.com
+# ============================================================
+
+template-directory: gemini-cli
+custom-templates-directory: gemini-cli
+
+tags: gemini,gemini-cli,google,gemini-md,ai
+
+severity: critical,high,medium,low,info
+bulk-size: 25
+concurrency: 25
+rate-limit: 150
+timeout: 10
+retries: 1
+
+update-check: false
+stats: true
+stats-interval: 60
+silent: false
+verbose: false
+
+http:
+  - name: gemini-cli-config
+    unsafe: false
+    redirect: false
+    max-redirects: 2

@@ -1,0 +1,154 @@
+id: exposure-cursor-mcp-config
+
+info:
+  name: Cursor IDE - .cursor/mcp.json and ~/.cursor/mcp.json MCP Configuration Exposure
+  author: cuongnm
+  severity: critical
+  description: |
+    Cursor reads MCP (Model Context Protocol) server
+    configuration from:
+
+      1. **`.cursor/mcp.json`** (project-scope) — team-shared
+         MCP server config, committed to git
+      2. **`~/.cursor/mcp.json`** (user-scope, global) — MCP
+         servers available across all projects on this machine
+      3. **`.cursor-plugin/plugin.json` `mcpServers` field**
+         (plugin-bundled MCP) — covered by
+         exposure-cursor-plugin-marketplace
+
+    All three support variable interpolation:
+    `${env:NAME}`, `${userHome}`, `${workspaceFolder}`,
+    `${workspaceFolderBasename}`, `${pathSeparator}`, `${/}`.
+    The `env`, `args`, `command`, `url`, and `headers` fields
+    are interpolated. The `env` block is the most sensitive
+    — it frequently contains credentials (API keys, tokens,
+    passwords) for the MCP servers and the underlying services
+    they connect to.
+
+    Per the Cursor docs: "servers run with your credentials —
+    never inline secrets; use `${ENV_VAR}` interpolation."
+
+    Severity is critical: the disclosure is unauthenticated
+    and the `env` block regularly contains live API tokens.
+  impact: |
+    Disclosure of the MCP server inventory (databases,
+    issue trackers, browsers, internal APIs), the command +
+    args + env + headers for each server (frequently
+    including credentials), and the variable-interpolation
+    pattern the team uses (which leaks the ENV variable names
+    the deployment assumes).
+  remediation: |
+    Block `.cursor/mcp.json` and `~/.cursor/mcp.json` at
+    the web server or reverse proxy. Audit every `env` and
+    `headers` block for hardcoded credentials and replace
+    with `${env:NAME}` interpolation where possible. Move
+    MCP server tokens to a secrets manager.
+  reference:
+    - https://cursor.com/docs/mcp
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N
+    cvss-score: 8.6
+    cwe-id: CWE-200,CWE-798
+  metadata:
+    verified: true
+    max-request: 4
+    vendor: anysphere
+    product: cursor
+  tags: exposure,info-leak,cursor,cursor-mcp,mcp,credentials,api-key,anthropic,ai,tools
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.cursor/mcp.json"
+      - "{{BaseURL}}/.cursor/.mcp.json"
+      - "{{BaseURL}}/.cursor/mcp.jsonc"
+      - "{{BaseURL}}/.cursor/.mcp.jsonc"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - "mcpServers"
+          - "command"
+          - "args"
+          - "env"
+          - "url"
+          - "headers"
+          - "type"
+          - "stdio"
+          - "http"
+          - "sse"
+          - "streamable-http"
+        condition: or
+        case-insensitive: true
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - '"mcpServers"\s*:\s*\{'
+          - '"command"\s*:\s*"\[?\s*"npx"'
+          - '"command"\s*:\s*"\[\s*"[^"]+"'
+          - '"args"\s*:\s*\['
+          - '"env"\s*:\s*\{[^}]*API[_-]?KEY'
+          - '"env"\s*:\s*\{[^}]*TOKEN'
+          - '"env"\s*:\s*\{[^}]*SECRET'
+          - '"env"\s*:\s*\{[^}]*PASSWORD'
+          - '"url"\s*:\s*"(https?://|wss?://)[^"]+"'
+          - '"headers"\s*:\s*\{[^}]*Authorization'
+          - '"headers"\s*:\s*\{[^}]*Bearer'
+          - '\$env:[A-Z_][A-Z0-9_]+'
+          - '"(?:api[_-]?key|token|secret|password|authorization)"\s*:\s*"[^"]+"'
+          - '"(?:API[_-]?KEY|TOKEN|SECRET|PASSWORD)"\s*:\s*"[^"]{8,200}"'
+          - 'sk-(ant-|proj-)?[A-Za-z0-9_-]{15,}'
+          - 'AKIA[0-9A-Z]{16}'
+          - 'ghp_[A-Za-z0-9]{30,}'
+          - 'AIza[0-9A-Za-z_-]{30,}'
+          - 'glpat-[A-Za-z0-9_-]{20,}'
+          - 'xox[bp]-[A-Za-z0-9-]{10,}'
+
+      - type: dsl
+        dsl:
+          - '!regex("(?i)^\\s*<!doctype\\s+html", body) || regex("(?i)^\\{", body)'
+
+    extractors:
+      - type: regex
+        name: mcp_servers
+        part: body
+        regex:
+          - '"(sk-ant-api03-[A-Za-z0-9_-]{20,}|sk-proj-[A-Za-z0-9_-]{20,}|sk-or-v1-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{30,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}|glpat-[A-Za-z0-9_-]{20,})"'
+
+      - type: regex
+        name: env_var_refs
+        part: body
+        regex:
+          - '\$env:([A-Z_][A-Z0-9_]+)'
+
+      - type: regex
+        name: server_commands
+        part: body
+        group: 1
+        regex:
+          - '"command"\s*:\s*"\[\s*"([^"]+)"'
+
+      - type: regex
+        name: server_urls
+        part: body
+        group: 1
+        regex:
+          - '"url"\s*:\s*"(https?://[^"]+)"'
+
+      - type: regex
+        name: env_keys
+        part: body
+        regex:
+          - '"(API[_-]?KEY|TOKEN|SECRET|PASSWORD|AUTHORIZATION|GITHUB_TOKEN|SLACK_TOKEN|DATABASE_URL|OPENAI_API_KEY|ANTHROPIC_API_KEY|GOOGLE_API_KEY|FIGMA_TOKEN|NOTION_TOKEN|LINEAR_API_KEY|JIRA_TOKEN|SENTRY_DSN|POSTGRES_PASSWORD|MYSQL_PASSWORD|REDIS_PASSWORD|MONGO_URI|MONGODB_URI|STRIPE_SECRET_KEY|AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY|GOOGLE_APPLICATION_CREDENTIALS)"\s*:\s*"'

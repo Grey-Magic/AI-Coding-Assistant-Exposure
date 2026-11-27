@@ -1,0 +1,168 @@
+id: exposure-claude-workflows-plugins-agent-memory
+
+info:
+  name: Claude Code - Workflows, Plugins, Output Styles, Agent Memory and Worktreeinclude
+  author: cuongnm
+  severity: high
+  description: |
+    Several Claude Code project-scope artefacts are not covered
+    by the dedicated templates in this repo:
+
+      - `.claude/workflows/*.js` — Dynamic workflow scripts
+        written by Claude and saved from `/workflows`. Each
+        file becomes a `/` command and is `require()`-loaded
+        by Claude Code at runtime. They are JavaScript source
+        code and routinely contain internal endpoint URLs,
+        secrets, and automation logic.
+
+      - `.claude/output-styles/*.md` — Output-style definitions
+        (markdown) that override how Claude formats its
+        responses. Contains business-formatting rules and
+        often product-specific prose.
+
+      - `.claude/agent-memory/<name>/` — Per-subagent persistent
+        memory directories. Each contains markdown notes that
+        the subagent wrote to itself across sessions, often
+        with API endpoints, internal schemas, and architecture
+        notes (the subagent's "auto-memory" mirror).
+
+      - `.claude/plugins/**` — Cloned plugin marketplaces and
+        per-plugin data. Plugin source code (skills, commands,
+        agents, hooks) is shipped here.
+
+      - `.claude/.skill-manifests/*.txt` — Skill manifest
+        files written by Claude Code's skill installer.
+
+      - `.worktreeinclude` — Project-root file listing
+        gitignored files to copy into new git worktrees.
+
+    Disclosing the workflow `.js` files is the most valuable
+    find here: each workflow is an executable automation
+    pipeline, and any hardcoded URLs / API keys / `require()`
+    of internal libraries become attacker-readable.
+  impact: |
+    Disclosure of executable automation scripts (workflows),
+    per-subagent internal notes (agent-memory), plugin source
+    code (plugins), response-formatting rules (output-styles),
+    and worktree-isolation config (worktreeinclude). Combined
+    with any other Claude-Code exposure, this gives the
+    attacker a complete map of the team's automation.
+  remediation: |
+    Block the entire `.claude/` tree (including the
+    `.claude/workflows/`, `.claude/output-styles/`,
+    `.claude/agent-memory/`, `.claude/plugins/`,
+    `.claude/.skill-manifests/` paths) at the web server,
+    reverse proxy, or CDN. Static site generators must
+    exclude `.claude/**` from publish output.
+  reference:
+    - https://code.claude.com/docs/en/claude-directory
+    - https://code.claude.com/docs/en/memory
+    - https://vantaige.io/blog/claude-folder-anatomy-files-commands-skills-permissions-2026
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N
+    cvss-score: 7.5
+    cwe-id: CWE-200
+  metadata:
+    verified: true
+    max-request: 12
+    vendor: anthropic
+    product: claude-code
+  tags: exposure,info-leak,claude,claude-code,claude-workflows,claude-plugins,claude-output-styles,claude-agent-memory,anthropic,ai
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.claude/workflows/"
+      - "{{BaseURL}}/.claude/workflows/index.js"
+      - "{{BaseURL}}/.claude/workflows/README.md"
+      - "{{BaseURL}}/.claude/output-styles/"
+      - "{{BaseURL}}/.claude/output-styles/index.md"
+      - "{{BaseURL}}/.claude/output-styles/README.md"
+      - "{{BaseURL}}/.claude/agent-memory/"
+      - "{{BaseURL}}/.claude/agent-memory/MEMORY.md"
+      - "{{BaseURL}}/.claude/agent-memory/researcher/MEMORY.md"
+      - "{{BaseURL}}/.claude/plugins/"
+      - "{{BaseURL}}/.claude/plugins/index.json"
+      - "{{BaseURL}}/.claude/plugins/installed/"
+      - "{{BaseURL}}/.claude/plugins/marketplaces/"
+      - "{{BaseURL}}/.claude/.skill-manifests/"
+      - "{{BaseURL}}/.claude/.skill-manifests/index.txt"
+      - "{{BaseURL}}/.worktreeinclude"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - "claude"
+          - "Claude"
+          - "anthropic"
+          - "Anthropic"
+          - "workflow"
+          - "workflows"
+          - "plugin"
+          - "plugins"
+          - "marketplace"
+          - "output-style"
+          - "output-styles"
+          - "agent-memory"
+          - "MEMORY.md"
+          - "worktreeinclude"
+          - "require("
+          - "exports."
+          - "module.exports"
+        condition: or
+        case-insensitive: true
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - '(?i)Index of /\.claude/(workflows|plugins|output-styles|agent-memory|\.skill-manifests)'
+          - '(?i)Directory listing for /\.claude/(workflows|plugins|output-styles|agent-memory|\.skill-manifests)'
+          - '>\s*[a-zA-Z0-9_./-]+\.(js|md|json)\s*<'
+          - '(?i)requires?\s*\(\s*[\x27"][^\x27"]+[\x27"]\s*\)'
+          - '"plugins"\s*:\s*\['
+          - '"marketplaces"\s*:\s*\{'
+          - '"agent_memory"\s*:\s*\{'
+          - '\.worktreeinclude'
+
+      - type: dsl
+        dsl:
+          - '!regex("(?i)^\\s*<!doctype\\s+html", body) || regex("(?i)Index of", body) || regex("(?i)Directory listing", body) || regex("(?i)^---", body) || regex("(?i)^\\{", body) || regex("(?i)^\\s*const\\s", body) || regex("(?i)^\\s*module\\.exports", body) || regex("(?i)^\\s*import\\s", body)'
+
+    extractors:
+      - type: regex
+        name: artefact_type
+        part: body
+        group: 1
+        regex:
+          - '(?i)index of /\.(claude/(workflows|plugins|output-styles|agent-memory|\.skill-manifests))'
+
+      - type: regex
+        name: js_workflow_imports
+        part: body
+        group: 1
+        regex:
+          - '(?i)require\s*\(\s*[\x27"]([^\x27"]+)[\x27"]\s*\)'
+
+      - type: regex
+        name: js_workflow_urls
+        part: body
+        group: 1
+        regex:
+          - '(?i)https?://[^\s\x27"<>]{8,200}'
+
+      - type: regex
+        name: artifact_files
+        part: body
+        regex:
+          - '>\s*([a-zA-Z0-9_./-]+\.(js|md|json|txt))\s*<'

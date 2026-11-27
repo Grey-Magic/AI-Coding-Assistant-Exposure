@@ -1,0 +1,160 @@
+id: exposure-cursor-hooks
+
+info:
+  name: Cursor IDE - .cursor/hooks.json Hook Definitions Exposure
+  author: cuongnm
+  severity: high
+  description: |
+    Cursor Plugin hooks are defined in `hooks.json` (or
+    `.cursor/hooks.json` for project hooks, `~/.cursor/hooks.json`
+    for user hooks, and `/etc/cursor/hooks.json` (Linux) /
+    `/Library/Application Support/Cursor/hooks.json` (macOS) /
+    `C:\ProgramData\Cursor\hooks.json` (Windows) for
+    enterprise-managed system hooks). Cursor watches
+    `hooks.json` and reloads on save.
+
+    Hook events supported:
+
+      - `sessionStart`, `sessionEnd`
+      - `preToolUse`, `postToolUse`
+      - `subagentStart`, `subagentStop`
+      - `beforeShellExecution`, `afterShellExecution`
+      - `beforeMCPExecution`, `afterMCPExecution`
+      - `afterFileEdit`
+      - `preCompact`
+      - `stop` (with `loop_limit` for verification loops)
+      - `beforeTabFileRead`, `afterTabFileRead`
+      - `beforeTabFileEdit`, `afterTabFileEdit`
+      - `workspaceOpen`
+
+    Each hook definition can have a `command` (shell string,
+    absolute path, or relative path) and a `matcher` (regex
+    over tool name). Hooks run after every file edit and at
+    every lifecycle event. The working directory depends on
+    the hook source (project, user, enterprise, team).
+
+    Severity is high: hook scripts execute on every relevant
+    event, and the `command` strings frequently contain
+    internal URLs, API endpoints, and shell snippet patterns
+    that reveal automation logic.
+  impact: |
+    Disclosure of the hook command graph that runs on
+    sessionStart, preToolUse, beforeShellExecution, afterFileEdit,
+    and other events. Each command is a potential code-
+    execution path (relative paths to `.cursor/hooks/`
+    scripts, shell snippets, internal URLs) — frequently
+    containing internal endpoint names and automation logic.
+  remediation: |
+    Block `.cursor/hooks.json`, `hooks.json` (when at the
+    project, user, or system level), and `.cursor/hooks/`
+    at the web server, reverse proxy, or CDN. Audit the
+    `command` field of every hook for hardcoded credentials,
+    internal endpoints, and unsafe shell patterns.
+  reference:
+    - https://cursor.com/docs/hooks
+    - https://docs.cursor.com/en/hooks
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N
+    cvss-score: 8.1
+    cwe-id: CWE-200
+  metadata:
+    verified: true
+    max-request: 5
+    vendor: anysphere
+    product: cursor
+  tags: exposure,info-leak,cursor,cursor-hooks,hooks,automation,ai,events
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.cursor/hooks.json"
+      - "{{BaseURL}}/.cursor/hooks/hooks.json"
+      - "{{BaseURL}}/hooks.json"
+      - "{{BaseURL}}/.cursor/hooks/"
+      - "{{BaseURL}}/etc/cursor/hooks.json"
+      - "{{BaseURL}}/Library/Application%20Support/Cursor/hooks.json"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - "hooks"
+          - "sessionStart"
+          - "sessionEnd"
+          - "preToolUse"
+          - "postToolUse"
+          - "subagentStart"
+          - "subagentStop"
+          - "beforeShellExecution"
+          - "afterShellExecution"
+          - "beforeMCPExecution"
+          - "afterMCPExecution"
+          - "afterFileEdit"
+          - "preCompact"
+          - "stop"
+          - "beforeTabFileRead"
+          - "afterTabFileRead"
+          - "beforeTabFileEdit"
+          - "afterTabFileEdit"
+          - "workspaceOpen"
+          - "command"
+          - "matcher"
+          - "loop_limit"
+        condition: or
+        case-insensitive: true
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - '"(sessionStart|sessionEnd|preToolUse|postToolUse|subagentStart|subagentStop|beforeShellExecution|afterShellExecution|beforeMCPExecution|afterMCPExecution|afterFileEdit|preCompact|stop|beforeTabFileRead|afterTabFileRead|beforeTabFileEdit|afterTabFileEdit|workspaceOpen)"\s*:\s*\['
+          - '"command"\s*:\s*"[^"]{1,400}"'
+          - '"matcher"\s*:\s*"[^"]+"'
+          - '"loop_limit"\s*:\s*\d+'
+          - '"version"\s*:\s*1'
+          - '\bcurl\s+https?://[^"\s]{4,200}'
+          - '\benv\s+[A-Z_][A-Z0-9_]+='
+          - 'https?://[a-z0-9_.-]+\.internal\.'
+          - 'curl\s+http[s]?://localhost'
+          - '(?i)Index of /(\.cursor/hooks|hooks)'
+
+      - type: dsl
+        dsl:
+          - '!regex("(?i)^\\s*<!doctype\\s+html", body) || regex("(?i)Index of", body) || regex("(?i)Directory listing", body) || regex("(?i)^\\{", body)'
+
+    extractors:
+      - type: regex
+        name: hook_events
+        part: body
+        regex:
+          - '"(sessionStart|sessionEnd|preToolUse|postToolUse|subagentStart|subagentStop|beforeShellExecution|afterShellExecution|beforeMCPExecution|afterMCPExecution|afterFileEdit|preCompact|stop|beforeTabFileRead|afterTabFileRead|beforeTabFileEdit|afterTabFileEdit|workspaceOpen)"\s*:\s*\['
+
+      - type: regex
+        name: hook_commands
+        part: body
+        group: 1
+        regex:
+          - '"command"\s*:\s*"([^"]{1,400})"'
+
+      - type: regex
+        name: hook_matchers
+        part: body
+        group: 1
+        regex:
+          - '"matcher"\s*:\s*"([^"]+)"'
+
+      - type: regex
+        name: dangerous_commands
+        part: body
+        group: 1
+        regex:
+          - '"(curl[^"]{0,80}https?://|wget[^"]{0,80}https?://|bash\s+-c\s+|sh\s+-c\s+|\beval\s+|\bbase64\s+-d\b|nc\s+-e|/dev/tcp/|\bnpx\s+|\bpython\s+-c\b|\bnode\s+-e\b|ANTHROPIC_API_KEY|sk-ant-)'

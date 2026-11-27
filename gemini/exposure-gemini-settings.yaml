@@ -1,0 +1,146 @@
+id: exposure-gemini-settings
+
+info:
+  name: Gemini CLI - Settings + MCP Config Exposure
+  author: cuongnm
+  severity: high
+  description: |
+    Gemini CLI stores settings in `~/.gemini/settings.json`
+    (user-scope) and `.gemini/settings.json` (project-scope).
+    These contain MCP server configurations with embedded API
+    tokens, model preferences, sandbox settings, and telemetry
+    configuration.
+
+    Settings support `$VAR` interpolation, but MCP `env` blocks
+    frequently contain inline plaintext API keys.
+  impact: |
+    Disclosure of MCP server credentials, API endpoints, model
+    configuration, sandbox policies, and telemetry settings.
+    Enables targeted attacks against the user's AI tooling
+    infrastructure.
+  remediation: |
+    Block `.gemini/settings.json` at the web server. Use
+    environment variable references instead of inline secrets
+    in MCP `env` blocks.
+  reference:
+    - https://github.com/google-gemini/gemini-cli
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N
+    cvss-score: 7.5
+    cwe-id: CWE-200
+  metadata:
+    verified: true
+    max-request: 8
+    vendor: google
+    product: gemini-cli
+  tags: exposure,info-leak,gemini,settings,mcp,config,api-key,ai
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.gemini/settings.json"
+      - "{{BaseURL}}/etc/gemini-cli/settings.json"
+      - "{{BaseURL}}/etc/gemini-cli/system-defaults.json"
+      - "{{BaseURL}}/etc/gemini-cli/policies/"
+      - "{{BaseURL}}/Library/Application%20Support/GeminiCli/settings.json"
+      - "{{BaseURL}}/Library/Application%20Support/GeminiCli/system-defaults.json"
+      - "{{BaseURL}}/Library/Application%20Support/GeminiCli/policies/"
+      - "{{BaseURL}}/.gemini/"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - "gemini"
+          - "settings"
+          - "mcpServers"
+          - "model"
+          - "sandbox"
+          - "telemetry"
+          - "commands"
+          - "theme"
+          - "selectedAuthType"
+          - "autoAccept"
+          - "contextFiles"
+          - "sandboxEnabled"
+          - "policies"
+          - "trustedFolders"
+          - "extensions"
+          - "discoveryCommand"
+          - "callCommand"
+          - "includeDirectories"
+          - "sessionRetention"
+        condition: or
+        case-insensitive: true
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - '"mcpServers"\s*:\s*\{'
+          - '"command"\s*:\s*"(npx|node|python|bash|uvx)"'
+          - '"env"\s*:\s*\{'
+          - '"GEMINI_API_KEY"\s*:\s*"AIza[0-9A-Za-z_-]{20,}"'
+          - '"GOOGLE_API_KEY"\s*:\s*"AIza[0-9A-Za-z_-]{20,}"'
+          - '"model"\s*:\s*"(gemini-[a-z0-9.-]+)"'
+          - '"selectedAuthType"\s*:\s*"(oauth|api-key)"'
+          - '"sandboxEnabled"\s*:\s*(true|false)'
+          - '"autoAccept"\s*:\s*(true|false)'
+          - '"contextFiles"\s*:\s*\['
+          - '"theme"\s*:\s*"[^"]+"'
+          - '"apiKey"\s*:\s*"AIza[0-9A-Za-z_-]{20,}"'
+          - '"api_key"\s*:\s*"AIza[0-9A-Za-z_-]{20,}"'
+          - 'AIza[0-9A-Za-z_-]{20,}'
+          - '"type"\s*:\s*"(stdio|sse|streamable-http)"'
+          - '"discoveryCommand"\s*:\s*"[^"]+"'
+          - '"callCommand"\s*:\s*"[^"]+"'
+          - '"includeDirectories"\s*:\s*\['
+          - '"sessionRetention"\s*:\s*\{'
+
+      - type: dsl
+        dsl:
+          - 'regex("(?i)^\\s*<!doctype\\s+html", body) || regex("(?i)^\\{", body) || regex("(?i)^\\[", body) || regex("(?i)^---", body)'
+
+    extractors:
+      - type: regex
+        name: mcp_servers
+        part: body
+        group: 1
+        regex:
+          - '"([a-zA-Z0-9_-]+)"\s*:\s*\{\s*"command"'
+
+      - type: regex
+        name: embedded_keys
+        part: body
+        group: 1
+        regex:
+          - '"([A-Z_]+)"\s*:\s*"(AIza[0-9A-Za-z_-]{20,}|gh[po]_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9_-]{20,})"'
+
+      - type: regex
+        name: model_config
+        part: body
+        group: 1
+        regex:
+          - '"(model|selectedModel)"\s*:\s*"(gemini-[a-z0-9.-]+)"'
+
+      - type: regex
+        name: auth_type
+        part: body
+        group: 1
+        regex:
+          - '"selectedAuthType"\s*:\s*"(oauth|api-key)"'
+
+      - type: regex
+        name: file_inventory
+        part: body
+        regex:
+          - '>\s*([a-zA-Z0-9_./-]+)\s*<'

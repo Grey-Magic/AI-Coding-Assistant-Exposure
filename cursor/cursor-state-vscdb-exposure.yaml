@@ -1,0 +1,36 @@
+# ============================================================
+# Nuclei config: Cursor IDE - state.vscdb (SQLite chat database)
+# What it covers: globalStorage/state.vscdb and
+#                 workspaceStorage/<md5>/state.vscdb. Detects
+#                 the SQLite magic + ItemTable/cursorDiskKV
+#                 schemas that store the chat history.
+# Severity     : critical (plaintext chat history, agent
+#                state, code suggestions, AI attribution)
+# Use:
+#   nuclei -config cursor/cursor-state-vscdb-exposure.yaml -t cursor/ \
+#          -u https://target.example.com
+# ============================================================
+
+template-directory: cursor
+custom-templates-directory: cursor
+
+tags: cursor,sqlite,state-vscdb,chat-history,credentials,ai
+
+severity: critical,high,medium,low,info
+bulk-size: 25
+concurrency: 25
+rate-limit: 150
+timeout: 10
+retries: 1
+
+update-check: false
+stats: true
+stats-interval: 60
+silent: false
+verbose: false
+
+http:
+  - name: cursor-state-vscdb
+    unsafe: false
+    redirect: false
+    max-redirects: 2

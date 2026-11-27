@@ -1,0 +1,5 @@
+templates:
+  - copilot/exposure-copilot-state.yaml
+rate-limit: 10
+duc: true
+nc: true

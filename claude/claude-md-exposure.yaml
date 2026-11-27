@@ -1,0 +1,33 @@
+# ============================================================
+# Nuclei config: CLAUDE.md / .claude/CLAUDE.md / CLAUDE.local.md
+# What it covers: project instruction file disclosure on a
+#                 Claude-Code-using engineering team.
+# Severity     : critical
+# Use:
+#   nuclei -config claude/claude-md-exposure.yaml -t claude/ \
+#          -u https://target.example.com
+# ============================================================
+
+template-directory: claude
+custom-templates-directory: claude
+
+tags: claude-md
+
+severity: critical,high,medium,low,info
+bulk-size: 25
+concurrency: 25
+rate-limit: 150
+timeout: 10
+retries: 1
+
+update-check: false
+stats: true
+stats-interval: 60
+silent: false
+verbose: false
+
+http:
+  - name: claude-md
+    unsafe: false
+    redirect: false
+    max-redirects: 2

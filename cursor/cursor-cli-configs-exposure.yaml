@@ -1,0 +1,36 @@
+# ============================================================
+# Nuclei config: Cursor IDE - CLI Config Files
+# What it covers: .cursor/worktrees.json, .cursor/sandbox.json,
+#                 .cursor/permissions.json, ~/.cursor/sandbox.json,
+#                 ~/.cursor/settings.json.
+# Severity     : high (sandbox reveals internal trusted domains,
+#                worktrees.json reveals setup script, settings.json
+#                reveals enabled_plugins and worktree tuning)
+# Use:
+#   nuclei -config cursor/cursor-cli-configs-exposure.yaml -t cursor/ \
+#          -u https://target.example.com
+# ============================================================
+
+template-directory: cursor
+custom-templates-directory: cursor
+
+tags: cursor,cursor-worktrees,cursor-sandbox,cursor-permissions,cursor-settings,ai
+
+severity: critical,high,medium,low,info
+bulk-size: 25
+concurrency: 25
+rate-limit: 150
+timeout: 10
+retries: 1
+
+update-check: false
+stats: true
+stats-interval: 60
+silent: false
+verbose: false
+
+http:
+  - name: cursor-cli-configs
+    unsafe: false
+    redirect: false
+    max-redirects: 2

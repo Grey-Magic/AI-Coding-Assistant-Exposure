@@ -1,0 +1,191 @@
+id: exposure-cursor-plugins-user
+
+info:
+  name: Cursor IDE - User-Scope Plugin Cache (known_marketplaces, installed plugins)
+  author: cuongnm
+  severity: medium
+  description: |
+    When a Cursor user installs plugins from the Cursor
+    Marketplace, Cursor writes the install state to the
+    user-scope `~/.cursor/plugins/` directory:
+
+      1. **`~/.cursor/plugins/known_marketplaces.json`** —
+         registry of marketplaces the user has approved
+         (Cursor's own + any custom team marketplaces the
+         user added). Each entry records the source
+         (GitHub repo, GitLab repo, local directory, etc.)
+         — fingerprinting the team's plugin-supply chain.
+
+      2. **`~/.cursor/plugins/installed/<plugin>/.cursor-plugin/plugin.json`** —
+         per-installed-plugin manifest (when the plugin was
+         installed from a marketplace). Contains plugin
+         name, version, source, author, description, and
+         manifest paths for rules/skills/agents/commands/
+         hooks/mcpServers.
+
+      3. **`~/.cursor/plugins/marketplaces/<marketplace>/...`**
+         — cloned marketplace source repositories. The
+         marketplace catalog (`marketplace.json`) is the
+         index of every available plugin in the marketplace.
+
+      4. **`~/.cursor/plugins/cache/<plugin>/<version>/...`**
+         — cached plugin source code (cloned copies of the
+         plugin's repository at the pinned version).
+
+    Severity is medium: the disclosure reveals the user's
+    plugin stack and version pins, but rarely contains live
+    credentials. Combined with project-scope
+    `.cursor-plugin/plugin.json` and marketplace catalog
+    disclosure, gives full plugin-supply-chain recon.
+  impact: |
+    Disclosure of the user's full installed Cursor plugin
+    stack (marketplace sources, version pins, cached source
+    code) and the per-plugin manifest. Helps identify
+    internal toolchain and supply-chain dependencies.
+  remediation: |
+    Block `~/.cursor/plugins/known_marketplaces.json`,
+    `~/.cursor/plugins/installed/`,
+    `~/.cursor/plugins/marketplaces/`,
+    `~/.cursor/plugins/cache/`,
+    `~/.cursor/plugins/local/` at the web server or reverse
+    proxy. Apply `chmod 700` to the `~/.cursor/` directory.
+  reference:
+    - https://cursor.com/docs/plugins
+    - https://cursor.com/docs/reference/plugins
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N
+    cvss-score: 6.5
+    cwe-id: CWE-200
+  metadata:
+    verified: true
+    max-request: 8
+    vendor: anysphere
+    product: cursor
+  tags: exposure,info-leak,cursor,plugins,marketplace,installed,cached,ai,supply-chain
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.cursor/plugins/known_marketplaces.json"
+      - "{{BaseURL}}/.cursor/plugins/installed/"
+      - "{{BaseURL}}/.cursor/plugins/installed/index.json"
+      - "{{BaseURL}}/.cursor/plugins/installed/sec-scanner/.cursor-plugin/plugin.json"
+      - "{{BaseURL}}/.cursor/plugins/marketplaces/"
+      - "{{BaseURL}}/.cursor/plugins/marketplaces/index.json"
+      - "{{BaseURL}}/.cursor/plugins/cache/"
+      - "{{BaseURL}}/.cursor/plugins/cache/index.json"
+      - "{{BaseURL}}/.cursor/plugins/local/"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - "cursor"
+          - "Cursor"
+          - "plugin"
+          - "Plugin"
+          - "marketplace"
+          - "Marketplace"
+          - "anthropic"
+          - "openai"
+          - "claude"
+          - "name"
+          - "version"
+          - "author"
+          - "description"
+          - "rules"
+          - "skills"
+          - "agents"
+          - "commands"
+          - "hooks"
+          - "mcp"
+          - "mcpServers"
+          - "source"
+          - "github"
+          - "gitlab"
+        condition: or
+        case-insensitive: true
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - '"known_marketplaces"\s*:\s*\{'
+          - '"marketplaces"\s*:\s*\{'
+          - '"installed"\s*:\s*\{'
+          - '"plugins"\s*:\s*\['
+          - '"pluginRoot"\s*:\s*"[^"]+"'
+          - '"source"\s*:\s*"([^"]+)"'
+          - '"repo"\s*:\s*"([^"]+)"'
+          - '"name"\s*:\s*"([a-z0-9_-]{1,80})"'
+          - '"version"\s*:\s*"([0-9]+\.[0-9]+\.[0-9]+[^"]*)"'
+          - '"author"\s*:\s*\{'
+          - '"email"\s*:\s*"[^"@]+@[^"]+"'
+          - '"homepage"\s*:\s*"[^"]+"'
+          - '"sha"\s*:\s*"[0-9a-f]{7,}"'
+          - '"url"\s*:\s*"(https?://[^"]+)"'
+          - '"github"\s*:\s*\{'
+          - '"gitlab"\s*:\s*\{'
+          - '(?i)Index of /(\.cursor/plugins)'
+          - '(?i)Directory listing for /(\.cursor/plugins)'
+          - '>\s*([a-zA-Z0-9_./-]+)\.json\s*<'
+          - '>\s*([a-zA-Z0-9_./-]+)\.jsonc?\s*<'
+          - '>\s*plugin\.json\s*<'
+          - '>\s*marketplace\.json\s*<'
+          - '>\s*known_marketplaces\.json\s*<'
+
+      - type: dsl
+        dsl:
+          - '!regex("(?i)^\\s*<!doctype\\s+html", body) || regex("(?i)Index of", body) || regex("(?i)Directory listing", body) || regex("(?i)^\\{", body)'
+
+    extractors:
+      - type: regex
+        name: marketplace_name
+        part: body
+        group: 1
+        regex:
+          - '"(cursor-plugins-official|claude-community|company-[a-z0-9_-]+)"'
+
+      - type: regex
+        name: marketplace_source
+        part: body
+        group: 1
+        regex:
+          - '"source"\s*:\s*"([^"]+)"'
+          - '"repo"\s*:\s*"([^"]+)"'
+
+      - type: regex
+        name: plugin_name
+        part: body
+        group: 1
+        regex:
+          - '"name"\s*:\s*"([a-z0-9_-]{1,80})"'
+
+      - type: regex
+        name: plugin_version
+        part: body
+        group: 1
+        regex:
+          - '"version"\s*:\s*"([0-9]+\.[0-9]+\.[0-9]+[^"]*)"'
+
+      - type: regex
+        name: plugin_sha
+        part: body
+        group: 1
+        regex:
+          - '"sha"\s*:\s*"([0-9a-f]{7,})"'
+
+      - type: regex
+        name: file_inventory
+        part: body
+        regex:
+          - '>\s*([a-zA-Z0-9_./-]+)\s*<'

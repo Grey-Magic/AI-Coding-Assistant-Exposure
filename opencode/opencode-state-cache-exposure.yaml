@@ -1,0 +1,36 @@
+# ============================================================
+# Nuclei config: OpenCode - ~/.local/state/ + ~/.cache/ data
+# What it covers: ~/.local/state/opencode/{prompt-history.jsonl,
+#                 kv.json, model.json, session.json, frecency.jsonl,
+#                 locks/} and ~/.cache/opencode/{models.json, bin/,
+#                 node_modules/}.
+# Severity     : high (intent history + filesystem activity +
+#                models.dev catalog with every API-key env-var name)
+# Use:
+#   nuclei -config opencode/opencode-state-cache-exposure.yaml -t opencode/ \
+#          -u https://target.example.com
+# ============================================================
+
+template-directory: opencode
+custom-templates-directory: opencode
+
+tags: opencode,state,cache,prompt-history,frecency,ui-state,models,ai,filesystem-recon,usage-pattern
+
+severity: critical,high,medium,low,info
+bulk-size: 25
+concurrency: 25
+rate-limit: 150
+timeout: 10
+retries: 1
+
+update-check: false
+stats: true
+stats-interval: 60
+silent: false
+verbose: false
+
+http:
+  - name: opencode-state-cache
+    unsafe: false
+    redirect: false
+    max-redirects: 2

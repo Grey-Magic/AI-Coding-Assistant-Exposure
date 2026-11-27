@@ -1,0 +1,231 @@
+id: exposure-claude-agent-ipc
+
+info:
+  name: Claude Code - Multi-Agent IPC Mailbox, Teams, Coordinator and Live State
+  author: cuongnm
+  severity: high
+  description: |
+    Claude Code's multi-agent "swarm" system (introduced in 2.1.x)
+    coordinates parallel subagents through a file-based mailbox.
+    Per reverse-engineering of Claude Code's leaked TypeScript
+    source (Raxon's 10-phase analysis) and the official
+    `coordinator/` source:
+
+      - `~/.claude/work/ipc/` — Leader/follower JSON task messages,
+        exchanged via 500ms polling. Each file is a pending task
+        for a subagent. Plaintext.
+
+      - `~/.claude/work/agent-teams/` — Per-team metadata:
+        team name, member list, role assignments, current task
+        graph, lifecycle state.
+
+      - `~/.claude/work/coordinator/` — Coordinator mode state:
+        the leader's current plan, pending XML task
+        notifications, follow-up commands, the speculative
+        execution / copy-on-write fork tree.
+
+      - `~/.claude/todos/` — Live task list. Each running session
+        maintains a `todos.json` (or per-task `.md`) the agent
+        writes incrementally as it works. Reveals the agent's
+        current plan-of-attack in real time.
+
+      - `~/.claude/usage-data/` — `/insights` reports and
+        cached analysis data the team consumes in retros.
+
+      - `~/.claude/work/ipc/<task-id>.json` — Each file is one
+        task instruction a follower subagent will execute. The
+        body is the same JSON shape as a normal Claude tool
+        call: instruction text, target files, allowed tools, and
+        expected output. Disclosing the IPC mailbox lets an
+        attacker observe the swarm's task graph in flight,
+        including prompt-injection targets the orchestrator
+        will hand to a follower.
+
+    Severity is high because the IPC mailbox is plaintext,
+    reachable when `$HOME` is web-exposed, and reveals the
+    team's prompt-injection surface (every task a subagent will
+    receive is in those JSON files).
+  impact: |
+    Real-time disclosure of the agent swarm's task graph,
+    pending subagent instructions (each one a potential prompt-
+    injection target), team membership, coordinator state, and
+    live todo lists. With the IPC + transcripts + memory files,
+    an attacker gets a complete picture of the team's AI
+    automation in flight.
+  remediation: |
+    Never serve `$HOME` over HTTP. Block the entire
+    `~/.claude/` and `~/.claude/work/` tree at the web server
+    or reverse proxy. Apply `chmod 700` to
+    `~/.claude/work/ipc/` so other local users cannot read the
+    swarm's task messages (currently plaintext on disk by
+    default).
+  reference:
+    - https://github.com/RaxonJ/claude-code-research
+    - https://github.com/chadhietala/claude-code
+    - https://code.claude.com/docs/en/claude-directory
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N
+    cvss-score: 8.1
+    cwe-id: CWE-200
+  metadata:
+    verified: true
+    max-request: 14
+    vendor: anthropic
+    product: claude-code
+  tags: exposure,info-leak,claude,claude-code,claude-agents,claude-swarm,claude-ipc,claude-todos,claude-coordinator,anthropic,ai
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.claude/work/"
+      - "{{BaseURL}}/.claude/work/ipc/"
+      - "{{BaseURL}}/.claude/work/ipc/index.json"
+      - "{{BaseURL}}/.claude/work/ipc/tasks.json"
+      - "{{BaseURL}}/.claude/work/agent-teams/"
+      - "{{BaseURL}}/.claude/work/agent-teams/index.json"
+      - "{{BaseURL}}/.claude/work/coordinator/"
+      - "{{BaseURL}}/.claude/work/coordinator/state.json"
+      - "{{BaseURL}}/.claude/todos/"
+      - "{{BaseURL}}/.claude/todos/index.json"
+      - "{{BaseURL}}/.claude/todos/current.json"
+      - "{{BaseURL}}/.claude/usage-data/"
+      - "{{BaseURL}}/.claude/usage-data/report.html"
+      - "{{BaseURL}}/.claude/usage-data/index.html"
+      - "{{BaseURL}}/.claude/usage-data/insights.json"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - "claude"
+          - "Claude"
+          - "anthropic"
+          - "Anthropic"
+          - "agent"
+          - "team"
+          - "teams"
+          - "task"
+          - "tasks"
+          - "ipc"
+          - "mailbox"
+          - "todo"
+          - "todos"
+          - "coordinator"
+          - "leader"
+          - "follower"
+          - "worker"
+          - "swarm"
+          - "subagent"
+          - "session"
+          - "agent_id"
+          - "agentId"
+          - "tools"
+          - "instructions"
+          - "prompt"
+          - "allowedTools"
+          - "useAutoModeDuringPlan"
+          - "headless"
+          - "fork"
+          - "speculative"
+          - "report"
+          - "usage"
+          - "insights"
+        condition: or
+        case-insensitive: true
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - '"agent"\s*:\s*"[^"]{1,80}"'
+          - '"team"\s*:\s*"[^"]{1,80}"'
+          - '"task"\s*:\s*"[^"]{1,400}"'
+          - '"taskId"\s*:\s*"[^"]+"'
+          - '"agentId"\s*:\s*"[^"]+"'
+          - '"role"\s*:\s*"(leader|follower|worker|coordinator)"'
+          - '"instructions"\s*:\s*"'
+          - '"allowedTools"\s*:\s*\['
+          - '"status"\s*:\s*"(pending|running|complete|failed|blocked)"'
+          - '"subagent_type"\s*:\s*"(general-purpose|statusline-setup|Explore|Plan|feedback-synthesis|swe-bench|tool-use-coach|worktree)"'
+          - '"isolation"\s*:\s*"worktree"'
+          - '"background"\s*:\s*(true|false)'
+          - '"maxTurns"\s*:\s*\d+'
+          - '"polling_interval"\s*:\s*\d+'
+          - '"mailbox"\s*:'
+          - '"leader_follower"\s*:'
+          - '"fork_from_session_id"\s*:\s*"[0-9a-f-]{8,}"'
+          - '"speculative"\s*:\s*true'
+          - '"todos"\s*:\s*\['
+          - '"status"\s*:\s*"(in_progress|pending|completed)"'
+          - '"content"\s*:\s*"[^"]{4,400}"'
+          - '"Active-Form"\s*:\s*"'
+          - '"tokenUsage"\s*:\s*\{'
+          - '"costUSD"\s*:\s*[\d.]+'
+          - '<title>Claude Code Insights</title>'
+          - '(?i)Index of /\.(claude/work|claude/todos|claude/usage-data)'
+          - '(?i)Directory listing for /\.(claude/work|claude/todos|claude/usage-data)'
+
+      - type: dsl
+        dsl:
+          - '!regex("(?i)^\\s*<!doctype\\s+html\\b", body) || regex("(?i)Index of", body) || regex("(?i)Directory listing", body) || regex("(?i)^\\{", body) || regex("(?i)^<title>Claude Code Insights</title>", body)'
+
+    extractors:
+      - type: regex
+        name: team_name
+        part: body
+        group: 1
+        regex:
+          - '"team"\s*:\s*"([^"]{1,80})"'
+
+      - type: regex
+        name: subagent_types
+        part: body
+        regex:
+          - '"subagent_type"\s*:\s*"([^"]+)"'
+
+      - type: regex
+        name: task_titles
+        part: body
+        group: 1
+        regex:
+          - '"content"\s*:\s*"([^"]{4,200})"'
+
+      - type: regex
+        name: task_statuses
+        part: body
+        regex:
+          - '"status"\s*:\s*"(pending|running|complete|failed|blocked|in_progress|completed)"'
+
+      - type: regex
+        name: agent_ids
+        part: body
+        regex:
+          - '"agentId"\s*:\s*"([0-9a-z_-]{4,80})"'
+
+      - type: regex
+        name: fork_from_session
+        part: body
+        group: 1
+        regex:
+          - '"fork_from_session_id"\s*:\s*"([0-9a-f-]{8,})"'
+
+      - type: regex
+        name: cost_usd
+        part: body
+        regex:
+          - '"costUSD"\s*:\s*([\d.]+)'
+
+      - type: regex
+        name: file_inventory
+        part: body
+        regex:
+          - '>\s*([a-zA-Z0-9_./-]+\.(json|html|md))\s*<'

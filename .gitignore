@@ -1,0 +1,18 @@
+# OS / editor
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/
+
+# Nuclei local state
+*.log
+resume.cfg
+nuclei-*.log
+
+# Python
+__pycache__/
+*.pyc
+
+# Mock harness artifacts (created under /tmp, listed for safety)
+/tmp/

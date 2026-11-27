@@ -1,0 +1,156 @@
+id: exposure-windsurf-data
+
+info:
+  name: Windsurf - Cascade Conversation History + Memories + Vector DB Exposure
+  author: cuongnm
+  severity: critical
+  description: |
+    Windsurf stores complete conversation transcripts in
+    `~/.codeium/windsurf/cascade/` as Protocol Buffer files
+    (~20MB each per session). These contain every prompt,
+    response, tool call, file edit, and terminal output
+    — including any secrets the user shared with Cascade.
+
+    The `memories/` directory contains auto-generated
+    Markdown files with AI-learned project context. The
+    `database/` directory contains SQLite vector embedding
+    databases. The `brain/` directory contains persistent
+    AI memory.
+  impact: |
+    Complete disclosure of all Cascade conversation history
+    including pasted secrets, internal architecture, and
+    proprietary code. Vector databases contain compressed
+    representations of the entire indexed codebase.
+  remediation: |
+    Block `~/.codeium/windsurf/` at the web server.
+    Implement automatic conversation history cleanup.
+    Encrypt conversation data at rest.
+  reference:
+    - https://docs.windsurf.com/
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:N
+    cvss-score: 9.8
+    cwe-id: CWE-200
+  metadata:
+    verified: true
+    max-request: 14
+    vendor: codeium
+    product: windsurf
+  tags: exposure,info-leak,windsurf,codeium,cascade,conversations,memories,vector-db,brain,ai,forensics
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.codeium/windsurf/cascade/"
+      - "{{BaseURL}}/.codeium/windsurf/memories/"
+      - "{{BaseURL}}/.codeium/windsurf/memories/global_rules.md"
+      - "{{BaseURL}}/.codeium/windsurf/brain/"
+      - "{{BaseURL}}/.codeium/windsurf/database/"
+      - "{{BaseURL}}/.codeium/windsurf/implicit/"
+      - "{{BaseURL}}/.codeium/windsurf/codemaps/"
+      - "{{BaseURL}}/.codeium/windsurf/code_tracker/"
+      - "{{BaseURL}}/.codeium/windsurf/global_workflows/"
+      - "{{BaseURL}}/.codeium/windsurf/workflows/"
+      - "{{BaseURL}}/.codeium/windsurf/skills/"
+      - "{{BaseURL}}/.codeium/windsurf/recipes/"
+      - "{{BaseURL}}/.codeium/windsurf/context_state/"
+      - "{{BaseURL}}/.codeium/windsurf/ask_continue_temp_photo/"
+      - "{{BaseURL}}/.codeium/windsurf/"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - "windsurf"
+          - "Windsurf"
+          - "codeium"
+          - "Codeium"
+          - "cascade"
+          - "Cascade"
+          - "memory"
+          - "memories"
+          - "brain"
+          - "database"
+          - "sqlite"
+          - ".pb"
+          - ".tmp"
+          - "global_rules"
+          - "codemaps"
+          - "recipes"
+          - "context"
+          - "embeddings"
+          - "vector"
+          - "index"
+        condition: or
+        case-insensitive: true
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - '>\s*([a-f0-9-]+)\.pb\s*<'
+          - '>\s*([a-f0-9-]+)\.tmp\s*<'
+          - '>\s*([a-f0-9-]+)\.sqlite\s*<'
+          - '>\s*([a-f0-9-]+)\.sqlite-wal\s*<'
+          - '>\s*global_rules\.md\s*<'
+          - '>\s*([a-zA-Z0-9_-]+)\.md\s*<'
+          - '>\s*([a-zA-Z0-9_-]+)\.json\s*<'
+          - '>\s*([a-zA-Z0-9_-]+)\.pb\s*<'
+          - '"role"\s*:\s*"(user|model|assistant)"'
+          - '"content"\s*:\s*"[^"]{20,}"'
+          - '"text"\s*:\s*"[^"]{20,}"'
+          - '"parts"\s*:\s*\['
+          - '"functionCall"\s*:\s*\{'
+          - '"functionResponse"\s*:\s*\{'
+          - 'SQLite format 3'
+          - '(?i)Index of /(\.codeium/windsurf)'
+          - '(?i)Directory listing for /(\.codeium/windsurf)'
+          - '>\s*cascade/\s*<'
+          - '>\s*memories/\s*<'
+          - '>\s*brain/\s*<'
+          - '>\s*database/\s*<'
+
+      - type: dsl
+        dsl:
+          - 'regex("(?i)^\\s*<!doctype\\s+html", body) || regex("(?i)Index of", body) || regex("(?i)Directory listing", body) || regex("(?i)^\\{", body) || regex("(?i)^\\[", body) || regex("(?i)SQLite format 3", body)'
+
+    extractors:
+      - type: regex
+        name: conversation_data
+        part: body
+        group: 1
+        regex:
+          - '"(text|content)"\s*:\s*"([^"]{20,500})"'
+
+      - type: regex
+        name: memory_files
+        part: body
+        regex:
+          - '>\s*([a-zA-Z0-9_-]+)\.md\s*<'
+
+      - type: regex
+        name: database_files
+        part: body
+        regex:
+          - '>\s*([a-zA-Z0-9_-]+)\.sqlite\s*<'
+
+      - type: regex
+        name: trajectory_files
+        part: body
+        regex:
+          - '>\s*([a-f0-9-]+)\.pb\s*<'
+
+      - type: regex
+        name: file_inventory
+        part: body
+        regex:
+          - '>\s*([a-zA-Z0-9_./-]+)\s*<'

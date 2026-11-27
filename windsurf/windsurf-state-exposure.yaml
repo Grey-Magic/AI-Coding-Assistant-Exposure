@@ -1,0 +1,5 @@
+templates:
+  - windsurf/exposure-windsurf-state.yaml
+rate-limit: 10
+duc: true
+nc: true

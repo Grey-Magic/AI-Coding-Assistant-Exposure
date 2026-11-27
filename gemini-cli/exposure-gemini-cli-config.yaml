@@ -1,0 +1,202 @@
+id: exposure-gemini-cli-config
+
+info:
+  name: Google Gemini CLI - GEMINI.md, .gemini/ Settings and Commands Exposure
+  author: cuongnm
+  severity: high
+  description: |
+    Google Gemini CLI reads project instructions from
+    `GEMINI.md` files (root + per-subdirectory, hierarchical
+    loading) and reads its configuration from `.gemini/settings.json`.
+    Gemini CLI also imports `AGENTS.md` and any custom
+    `context.fileName` value configured in settings.
+
+    Gemini-CLI-specific paths probed here (the GEMINI.md
+    format is the same as the cross-tool AGENTS.md convention
+    — see `claude-md-exposure` for the broader pattern):
+
+      - `GEMINI.md` (root + per-subdirectory)
+      - `GEMINI.ignore` (gitignore-style exclusions)
+      - `.gemini/settings.json` (project config — model,
+        provider, context.fileName, hooks, MCP servers,
+        autoMemory, ui, etc.)
+      - `.gemini/system.md` (when `GEMINI_SYSTEM_MD=true`,
+        replaces the built-in system prompt)
+      - `.gemini/commands/*.toml` (custom slash commands)
+      - `.gemini/extensions/` (custom extensions)
+      - `~/.gemini/GEMINI.md` (global instructions)
+      - `~/.gemini/settings.json` (user config)
+      - `~/.gemini/.env` (API keys — plaintext: GEMINI_API_KEY,
+        GOOGLE_API_KEY, GOOGLE_CLOUD_PROJECT)
+
+    Severity is high: the disclosure is a high-confidence
+    fingerprint of Gemini-CLI usage and the system.md /
+    settings.json / GEMINI.md combination routinely contains
+    architecture, business rules, and security policy
+    configuration. `~/.gemini/.env` is plaintext credentials
+    (when reached) and bumps the severity to critical.
+  impact: |
+    Disclosure of the team's Gemini-CLI project memory,
+    configured model and provider, custom slash commands and
+    extensions, and the global rules. The user-scope
+    `~/.gemini/.env` is plaintext API keys (Gemini, Google AI
+    Studio, Google Cloud project ID) if the home directory is
+    web-reachable.
+  remediation: |
+    Block `GEMINI.md`, `GEMINI.ignore`, `.gemini/`, `~/.gemini/`
+    at the web server or reverse proxy. Static site generators
+    must exclude these from publish output. Do not serve
+    repository roots or home directories over HTTP. Move API
+    keys to a `.env.local` outside `~/.gemini/` or to a
+    secrets manager.
+  reference:
+    - https://github.com/google-gemini/gemini-cli/blob/main/docs/reference/configuration.md
+    - https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/gemini-md.md
+    - https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/tutorials/memory-management.md
+    - https://google-gemini.github.io/gemini-cli/docs/cli/gemini-md.html
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N
+    cvss-score: 7.5
+    cwe-id: CWE-200
+  metadata:
+    verified: true
+    max-request: 12
+    vendor: google
+    product: gemini-cli
+    shodan-query: http.html:"GEMINI.md"
+  tags: exposure,info-leak,gemini,gemini-cli,google,gemini-md,AGENTS-md,ai,context,commands,settings
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/GEMINI.md"
+      - "{{BaseURL}}/GEMINI.ignore"
+      - "{{BaseURL}}/.gemini/"
+      - "{{BaseURL}}/.gemini/settings.json"
+      - "{{BaseURL}}/.gemini/system.md"
+      - "{{BaseURL}}/.gemini/commands/"
+      - "{{BaseURL}}/.gemini/commands/index.toml"
+      - "{{BaseURL}}/.gemini/commands/release.toml"
+      - "{{BaseURL}}/.gemini/extensions/"
+      - "{{BaseURL}}/.gemini/extensions/index.json"
+      - "{{BaseURL}}/.gemini/.gitignore"
+      - "{{BaseURL}}/AGENTS.md"
+      - "{{BaseURL}}/.gemini/GEMINI.md"
+      - "{{BaseURL}}/.gemini/AGENTS.md"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - "gemini"
+          - "Gemini"
+          - "GOOGLE"
+          - "google"
+          - "google-gemini"
+          - "googleai"
+          - "vertexai"
+          - "GOOGLE_API_KEY"
+          - "GEMINI_API_KEY"
+          - "model"
+          - "provider"
+          - "anthropic"
+          - "claude"
+          - "gpt-4"
+          - "agent"
+          - "ai"
+          - "naming"
+          - "conventions"
+          - "architecture"
+          - "endpoint"
+          - "internal"
+          - "Use "
+          - "test"
+          - "build"
+          - "context"
+          - "memory"
+          - "instructions"
+          - "system"
+          - "tools"
+          - "commands"
+          - "extensions"
+        condition: or
+        case-insensitive: true
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - '\[context\]\s*$'
+          - '\[model\]\s*$'
+          - '\[ui\]\s*$'
+          - '\[tools\]\s*$'
+          - '\[hooks\]\s*$'
+          - '\[mcpServers\]\s*$'
+          - '\[autoMemory\]\s*$'
+          - '\[extensions\]\s*$'
+          - '"mcpServers"\s*:\s*\{'
+          - '"context"\s*:\s*\{'
+          - '"fileName"\s*:\s*\[?'
+          - '"GEMINI_API_KEY"'
+          - '"GOOGLE_API_KEY"'
+          - '"GOOGLE_CLOUD_PROJECT"'
+          - '"vertexai"'
+          - '"google-genai"'
+          - '"provider"\s*:\s*"[^"]+"'
+          - 'systemPrompt\s*='
+          - 'GEMINI_SYSTEM_MD'
+          - 'GEMINI.ignore'
+          - 'GEMINI\.md'
+          - 'project_doc_fallback_filenames'
+          - '(?i)Index of /(\.gemini|GEMINI\.md|GEMINI\.ignore)'
+          - '(?i)Directory listing for /(\.gemini|GEMINI\.md|GEMINI\.ignore)'
+          - '>\s*GEMINI\.(md|ignore)\s*<'
+          - '>\s*AGENTS\.md\s*<'
+          - '>\s*([a-zA-Z0-9_./-]+)\.(md|json|toml)\s*<'
+          - '>\s*([a-zA-Z0-9_./-]+)\.toml\s*<'
+
+      - type: dsl
+        dsl:
+          - '!regex("(?i)^\\s*<!doctype\\s+html", body) || regex("(?i)Index of", body) || regex("(?i)Directory listing", body) || regex("(?i)^\\{", body) || regex("(?i)^\\[[a-z_]+\\]", body)'
+
+    extractors:
+      - type: regex
+        name: model_provider
+        part: body
+        group: 1
+        regex:
+          - '"provider"\s*:\s*"([^"]+)"'
+          - 'model\s*=\s*"([^"]+)"'
+
+      - type: regex
+        name: api_keys
+        part: body
+        regex:
+          - '"(GEMINI_API_KEY|GOOGLE_API_KEY|GOOGLE_CLOUD_PROJECT|GOOGLE_GENAI_USE_VERTEXAI)"\s*:\s*"'
+
+      - type: regex
+        name: mcp_servers
+        part: body
+        regex:
+          - '"mcpServers"\s*:\s*\{'
+
+      - type: regex
+        name: context_file_names
+        part: body
+        regex:
+          - '"fileName"\s*:\s*\[?\s*"([^"]+)"'
+
+      - type: regex
+        name: file_inventory
+        part: body
+        regex:
+          - '>\s*([a-zA-Z0-9_./-]+)\s*<'

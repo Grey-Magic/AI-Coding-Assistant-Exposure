@@ -1,0 +1,143 @@
+id: exposure-codex-agents-md
+
+info:
+  name: OpenAI Codex - AGENTS.md Instruction Chain Exposure
+  author: cuongnm
+  severity: high
+  description: |
+    OpenAI Codex builds a hierarchical AGENTS.md instruction
+    chain at session start. Discovery order:
+
+      1. Global: `~/.codex/AGENTS.override.md` (if exists) else
+         `~/.codex/AGENTS.md` (CODEX_HOME-overridable)
+      2. Project: from Git root down to cwd, per-directory
+         `AGENTS.override.md` → `AGENTS.md` → fallback names
+         (`project_doc_fallback_filenames`, e.g. TEAM_GUIDE.md)
+      3. Concatenated root→leaf with blank-line separators,
+         capped at `project_doc_max_bytes` (32 KiB default),
+         truncated if exceeded, empty files skipped.
+
+    Nested `AGENTS.md` in subdirectories (e.g. `services/
+    payments/AGENTS.override.md`) overrides the parent
+    directory's file. The global file shapes the agent's
+    communication style; repo files shape team conventions.
+
+    When a working directory is served over HTTP (dev server,
+    build artefact, misconfigured reverse proxy), every
+    `AGENTS.md` in the chain is unauthenticated-readable.
+    These files routinely contain the team's architecture,
+    build/test commands, review expectations, and security
+    policy.
+
+    Severity is high: the disclosure is a high-confidence
+    fingerprint of Codex usage and primes a more targeted
+    attack than any other single file in a Codex-using repo.
+  impact: |
+    Disclosure of the team's Codex instruction chain (coding
+    conventions, architecture, build/test commands, review
+    expectations, fallback filenames, size limits, and the
+    global personal conventions).
+  remediation: |
+    Block `AGENTS.md`, `AGENTS.override.md`, and any
+    `project_doc_fallback_filenames` entries at the web
+    server, reverse proxy, or CDN. Do not serve repository
+    roots or home directories over HTTP.
+  reference:
+    - https://developers.openai.com/codex/guides/agents-md
+    - https://developers.openai.com/codex/config-advanced
+    - https://github.com/openai/codex/blob/main/codex-rs/core/src/agents_md.rs
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N
+    cvss-score: 7.5
+    cwe-id: CWE-200
+  metadata:
+    verified: true
+    max-request: 12
+    vendor: openai
+    product: codex
+  tags: exposure,info-leak,codex,openai,AGENTS-md,agents-md,instructions,ai
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/AGENTS.md"
+      - "{{BaseURL}}/AGENTS.override.md"
+      - "{{BaseURL}}/.codex-agents.md"
+      - "{{BaseURL}}/codex.md"
+      - "{{BaseURL}}/services/AGENTS.md"
+      - "{{BaseURL}}/services/AGENTS.override.md"
+      - "{{BaseURL}}/services/payments/AGENTS.md"
+      - "{{BaseURL}}/services/payments/AGENTS.override.md"
+      - "{{BaseURL}}/TEAM_GUIDE.md"
+      - "{{BaseURL}}/.agents.md"
+      - "{{BaseURL}}/.codex/AGENTS.md"
+      - "{{BaseURL}}/.codex/AGENTS.override.md"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - "AGENTS.md"
+          - "codex"
+          - "Codex"
+          - "openai"
+          - "OpenAI"
+          - "agent"
+          - "conventions"
+          - "architecture"
+          - "endpoint"
+          - "internal"
+          - "build"
+          - "test"
+          - "review"
+        condition: or
+        case-insensitive: true
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - 'AGENTS\.override\.md'
+          - 'AGENTS\.md'
+          - '\.codex-agents\.md'
+          - 'codex\.md'
+          - 'project_doc_fallback_filenames'
+          - 'project_doc_max_bytes'
+          - 'project_root_markers'
+          - '--- project-doc ---'
+          - '(?i)Index of /.*(AGENTS|codex\.md)'
+          - '(?i)Directory listing for /.*(AGENTS|codex\.md)'
+
+      - type: dsl
+        dsl:
+          - '!regex("(?i)^\\s*<!doctype\\s+html", body) || regex("(?i)Index of", body) || regex("(?i)Directory listing", body) || regex("(?i)^---", body)'
+
+    extractors:
+      - type: regex
+        name: fallback_filenames
+        part: body
+        group: 1
+        regex:
+          - 'project_doc_fallback_filenames\s*=\s*\[([^\]]+)\]'
+
+      - type: regex
+        name: max_bytes
+        part: body
+        group: 1
+        regex:
+          - 'project_doc_max_bytes\s*=\s*(\d+)'
+
+      - type: regex
+        name: file_inventory
+        part: body
+        regex:
+          - '>\s*([a-zA-Z0-9_./-]+AGENTS[^\s<]*\.md)\s*<'

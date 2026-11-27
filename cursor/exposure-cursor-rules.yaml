@@ -1,0 +1,183 @@
+id: exposure-cursor-rules
+
+info:
+  name: Cursor IDE - .cursor/rules, .cursorrules, AGENTS.md, Instructions Exposure
+  author: cuongnm
+  severity: high
+  description: |
+    Cursor reads AI-assistant rule files from three project-scope
+    locations and several cross-tool standard paths:
+
+      1. **`.cursorrules`** — Legacy single-file project rule at
+         the repository root. Deprecated as of Cursor 0.45 but
+         still read for non-Agent sessions.
+
+      2. **`.cursor/rules/*.mdc`** — Modern project-rule format
+         introduced in Cursor 0.45. Each `.mdc` file has YAML
+         frontmatter (`description`, `globs`, `alwaysApply`) and
+         a Markdown body. Subdirectory nesting is supported
+         (e.g. `.cursor/rules/frontend/components.mdc`).
+
+      3. **`.cursor/rules/imported/*.mdc`** — Remote-Rule imports
+         from GitHub.
+
+      4. **`AGENTS.md`, `INSTRUCTIONS.md`, `instructions.md`**
+         — Plain-Markdown rule files Cursor reads alongside
+         `.cursor/rules/`.
+
+      5. **`AGENTS.local.md`, `CLAUDE.local.md`**, etc. — local
+         override variants.
+
+      6. **`CLAUDE.md`, `GEMINI.md`** — Cursor also reads
+         Claude Code's and Gemini CLI's project memory when
+         present (cross-tool compatibility).
+
+    These files routinely contain the most sensitive
+    natural-language documentation a Cursor-using team writes:
+    build and test commands, internal API patterns, business
+    rules, naming conventions, security policies, and references
+    to internal automation.
+
+    Severity is high: the disclosure primes a more targeted
+    attack on the application's internals than any other file
+    in a typical repo, and confirms the team's use of Cursor.
+  impact: |
+    Disclosure of the team's AI-assistant rule set: coding
+    conventions, internal API patterns, business logic, security
+    policies, naming standards, build commands, references to
+    internal automation, and the rule imports from upstream
+    GitHub repositories (which discloses the team's choice of
+    third-party rule sources).
+  remediation: |
+    Block `.cursorrules`, `.cursor/`, `AGENTS.md`, `CLAUDE.md`,
+    `GEMINI.md`, `instructions.md` at the web server, reverse
+    proxy, or CDN. Do not serve repository roots over HTTP.
+    Static site generators must exclude these from publish
+    output.
+  reference:
+    - https://cursor.com/docs/rules
+    - https://docs.cursor.com/en/context/rules
+    - https://www.learncursor.dev/learn/cursor-rules
+    - https://design.dev/guides/cursor-rules/
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N
+    cvss-score: 7.5
+    cwe-id: CWE-200
+  metadata:
+    verified: true
+    max-request: 14
+    vendor: anysphere
+    product: cursor
+    shodan-query: http.html:".cursor/rules"
+  tags: exposure,info-leak,cursor,cursor-rules,cursorrules,cursor-ide,ai,instructions,mdc,agents,claude,gemini
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.cursorrules"
+      - "{{BaseURL}}/AGENTS.md"
+      - "{{BaseURL}}/AGENTS.local.md"
+      - "{{BaseURL}}/INSTRUCTIONS.md"
+      - "{{BaseURL}}/instructions.md"
+      - "{{BaseURL}}/CLAUDE.md"
+      - "{{BaseURL}}/GEMINI.md"
+      - "{{BaseURL}}/.cursor/rules/"
+      - "{{BaseURL}}/.cursor/rules/index.mdc"
+      - "{{BaseURL}}/.cursor/rules/README.mdc"
+      - "{{BaseURL}}/.cursor/rules/coding-style.mdc"
+      - "{{BaseURL}}/.cursor/rules/api-guidelines.mdc"
+      - "{{BaseURL}}/.cursor/rules/imported/"
+      - "{{BaseURL}}/.cursor/rules/frontend/components.mdc"
+      - "{{BaseURL}}/.cursorignore"
+
+    stop-at-first-match: true
+    host-redirects: true
+    max-redirects: 2
+
+    matchers-condition: and
+    matchers:
+      - type: status
+        status:
+          - 200
+
+      - type: word
+        part: body
+        words:
+          - "cursor"
+          - "Cursor"
+          - "anthropic"
+          - "openai"
+          - "claude"
+          - "gpt-4"
+          - "alwaysApply"
+          - "globs"
+          - "description"
+          - "agent"
+          - "ai"
+          - "naming"
+          - "conventions"
+          - "architecture"
+          - "endpoint"
+          - "internal"
+          - "Use "
+          - "code"
+          - "test"
+          - "build"
+          - "rule"
+          - "rules"
+          - "AGENTS.md"
+          - "CLAUDE.md"
+          - "GEMINI.md"
+        condition: or
+        case-insensitive: true
+
+      - type: regex
+        part: body
+        condition: or
+        regex:
+          - '(?s)^---\s*\n.*?\b(?:description|alwaysApply|globs)\s*:[^\n]+\n---'
+          - '^alwaysApply\s*:\s*(true|false)'
+          - '^globs\s*:\s*\['
+          - '(?i)Index of /(\.cursor/rules|\.cursorrules|AGENTS\.md|INSTRUCTIONS\.md|\.cursorignore)'
+          - '(?i)Directory listing for /(\.cursor/rules|\.cursorrules|AGENTS\.md|INSTRUCTIONS\.md|\.cursorignore)'
+          - '>\s*[a-zA-Z0-9_./-]+\.mdc\s*<'
+          - '>\s*[a-zA-Z0-9_./-]+\.md\s*<'
+          - '>\s*\.cursorrules\s*<'
+
+      - type: dsl
+        dsl:
+          - '!regex("(?i)^\\s*<!doctype\\s+html", body) || regex("(?i)Index of", body) || regex("(?i)Directory listing", body) || regex("(?i)^---", body)'
+
+    extractors:
+      - type: regex
+        name: rule_name
+        part: body
+        group: 1
+        regex:
+          - '^description\s*:\s*["'']?([^"''\n]{4,160})'
+
+      - type: regex
+        name: globs
+        part: body
+        group: 1
+        regex:
+          - '^globs\s*:\s*\[\s*["'']?([^"''\n]{3,200})'
+
+      - type: regex
+        name: always_apply
+        part: body
+        regex:
+          - '^alwaysApply\s*:\s*(true|false)'
+
+      - type: regex
+        name: rule_files
+        part: body
+        regex:
+          - '>\s*([a-zA-Z0-9_./-]+\.mdc?)\s*<'
+
+      - type: regex
+        name: architecture_hints
+        part: body
+        group: 1
+        regex:
+          - '(?i)\b(api[_-]?endpoint[s]?|database[_-]?schema|auth(entication)?[_-]?flow|secret[s]?|api[_-]?key[s]?|internal[_-]?(api|host|port|url))\b([^.\n]{0,80})'

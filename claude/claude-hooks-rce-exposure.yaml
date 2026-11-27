@@ -1,0 +1,36 @@
+# ============================================================
+# Nuclei config: Claude Code hooks (SessionStart / PreToolUse /
+#                PostToolUse / Stop / etc.)
+# What it covers: CVE-2025-59536 SessionStart auto-exec
+#                 fingerprint + CVE-2026-21852 key-exfil
+#                 fingerprint via leaked .claude/settings.json
+#                 / .claude/hooks.json / .claude/hooks/*.json.
+# Severity     : critical
+# Use:
+#   nuclei -config claude/claude-hooks-rce-exposure.yaml -t claude/ \
+#          -u https://target.example.com
+# ============================================================
+
+template-directory: claude
+custom-templates-directory: claude
+
+tags: claude-hooks,rce-footgun
+
+severity: critical,high
+bulk-size: 25
+concurrency: 25
+rate-limit: 150
+timeout: 10
+retries: 1
+
+update-check: false
+stats: true
+stats-interval: 60
+silent: false
+verbose: false
+
+http:
+  - name: claude-hooks
+    unsafe: false
+    redirect: false
+    max-redirects: 2
